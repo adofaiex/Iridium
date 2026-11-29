@@ -2,6 +2,7 @@ using ADOFAI;
 using HarmonyLib;
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace Iridium.Patches
@@ -14,6 +15,14 @@ namespace Iridium.Patches
 	[HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.ResetDecorations))]
 	public static class DecorationResetPatch
 	{
+		// 不经 eventTweens 改过状态的装饰物（零时长/直接写入）；弱引用键，装饰物销毁后随 GC 自动清除，不跨关卡残留
+		private static readonly ConditionalWeakTable<scrDecoration, object> Touched = new ConditionalWeakTable<scrDecoration, object>();
+		private static readonly object Marker = new object();
+		private static readonly ConditionalWeakTable<scrDecoration, object>.CreateValueCallback MarkerFactory = _ => Marker;
+
+		/// <summary>登记一个被优化路径直接改过状态、且没留下 tween 的装饰物，下次 ResetDecorations 时按脏装饰物完整 Setup。</summary>
+		public static void MarkTouched(scrDecoration dec) => Touched.GetValue(dec, MarkerFactory);
+
 		[HarmonyPrefix]
 		public static bool Prefix(scrDecorationManager __instance)
 		{
@@ -38,11 +47,15 @@ namespace Iridium.Patches
 					if (dec == null)
 						continue;
 
-					bool dirty = (dec.eventTweens != null && dec.eventTweens.Count > 0)
+					bool touched = Touched.TryGetValue(dec, out _);
+					bool dirty = touched
+						|| (dec.eventTweens != null && dec.eventTweens.Count > 0)
 						|| (dec.hitboxEvents != null && dec.hitboxEvents.Count > 0);
 
 					if (dirty)
 					{
+						if (touched)
+							Touched.Remove(dec);
 						dec.Setup(dec.sourceLevelEvent, out _);
 						dec.hitOnce = false;
 						continue;

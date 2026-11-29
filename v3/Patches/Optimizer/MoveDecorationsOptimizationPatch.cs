@@ -51,6 +51,9 @@ namespace Iridium.Patches.Optimizer
 						continue;
 					}
 
+					// 零时长与 visible/depth/图片/遮罩都是直接写入、不留 tween，登记后重开时才会被完整 Setup 复位
+					DecorationResetPatch.MarkTouched(dec);
+
 					Dictionary<TweenType, Tween> tweens = dec.eventTweens;
 					bool isVisual = dec is scrVisualDecoration;
 					scrVisualDecoration? visualDec = isVisual ? (scrVisualDecoration)dec : null;

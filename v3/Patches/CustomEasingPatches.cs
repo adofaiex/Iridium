@@ -179,6 +179,9 @@ namespace Iridium.Patches
 
 				foreach (scrDecoration dec in __instance.decManager.GetTaggedDecorations(__instance.targetTags))
 				{
+					// 引擎 tween 不进 eventTweens，visible/depth 等又是直接写入，需登记供 ResetDecorations 判脏
+					Optimizer.DecorationResetPatch.MarkTouched(dec);
+
 					Dictionary<TweenType, Tween> tweens = dec.eventTweens;
 					bool isVisual = dec is scrVisualDecoration;
 					bool isParticle = dec is scrParticleDecoration;

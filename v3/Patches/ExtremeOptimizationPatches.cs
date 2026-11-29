@@ -269,6 +269,7 @@ namespace Iridium.Patches
 					if (decor == null || decor.transform == null) continue;
 
 					float delay = (processed / decorsPerFrame) * FRAME_SPREAD;
+					Optimizer.DecorationResetPatch.MarkTouched(decor);
 					decor.transform.DOMove(targetPos, duration)
 						.SetEase(ease)
 						.SetDelay(delay);

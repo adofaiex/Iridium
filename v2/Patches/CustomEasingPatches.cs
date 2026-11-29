@@ -226,6 +226,9 @@ namespace Iridium.Patches
                         continue;
                     foreach (scrDecoration dec in taggedList)
                     {
+                    // visible/depth 等是直接写入、不留 tween，登记供 ResetDecorations 判脏
+                    DecorationResetPatch.MarkTouched(dec);
+
                     Dictionary<TweenType, Tween> tweens = dec.eventTweens;
                     bool isVisual = dec is scrVisualDecoration;
                     bool isParticle = dec is scrParticleDecoration;

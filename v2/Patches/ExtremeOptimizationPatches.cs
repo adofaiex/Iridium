@@ -356,6 +356,7 @@ namespace Iridium.Patches
 						{
 							if (decor == null || decor.transform == null) continue;
 			
+							DecorationResetPatch.MarkTouched(decor);
 							// 分帧创建Tween
 							EnqueueMoveDecorTween(decor.transform, targetPos, duration, ease);
 			

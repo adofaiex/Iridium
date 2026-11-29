@@ -7,11 +7,19 @@ using UnityEngine;
 
 namespace Iridium.Patches.Optimizer
 {
-	/// <summary>On reset, only re-runs scrDecoration.Setup for decorations an event actually touched (eventTweens/hitboxEvents left over); clean ones are re-registered into the tag indices only.</summary>
+	/// <summary>On reset, only re-runs scrDecoration.Setup for decorations an event actually touched (eventTweens/hitboxEvents left over, or registered via MarkTouched by an optimized path that writes without leaving a tween); clean ones are re-registered into the tag indices only.</summary>
 	[IriPatch(Path = "optimizer/decorReset", Pre = typeof(OptimizerSettings), Condition = "optimizeDecorationReset")]
 	[HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.ResetDecorations))]
 	public static class DecorationResetPatch
 	{
+		// 不经 eventTweens 改过状态的装饰物（零时长/自定义缓速引擎/直接写入）；弱引用键，装饰物销毁后随 GC 自动清除，不跨关卡残留
+		private static readonly ConditionalWeakTable<scrDecoration, object> Touched = new ConditionalWeakTable<scrDecoration, object>();
+		private static readonly object Marker = new object();
+		private static readonly ConditionalWeakTable<scrDecoration, object>.CreateValueCallback MarkerFactory = _ => Marker;
+
+		/// <summary>登记一个被优化路径直接改过状态、且没留下 tween 的装饰物，下次 ResetDecorations 时按脏装饰物完整 Setup。</summary>
+		public static void MarkTouched(scrDecoration dec) => Touched.GetValue(dec, MarkerFactory);
+
 		[HarmonyPrefix]
 		public static bool Prefix(scrDecorationManager __instance)
 		{
@@ -37,12 +45,16 @@ namespace Iridium.Patches.Optimizer
 					if (dec == null)
 						continue;
 
-					bool dirty = (dec.eventTweens != null && dec.eventTweens.Count > 0)
+					bool touched = Touched.TryGetValue(dec, out _);
+					bool dirty = touched
+						|| (dec.eventTweens != null && dec.eventTweens.Count > 0)
 						|| (dec.hitboxEvents != null && dec.hitboxEvents.Count > 0);
 
 					if (dirty)
 					{
 						// 被事件改过：完整 Setup 复位（Setup 内部会重新登记标签索引）
+						if (touched)
+							Touched.Remove(dec);
 						dec.Setup(dec.sourceLevelEvent, out _);
 						dec.hitOnce = false;
 						continue;
