@@ -32,6 +32,7 @@ namespace Iridium.Patches
 				.WithChild("insert", new PatchNode()));
 
 		public static readonly PatchNode Bugfix = new PatchNode()
+			.WithChild("textureUnload", new PatchNode())
 			.WithChild("portal", new PatchNode())
 			.WithChild("coopPause", new PatchNode())
 			.WithChild("editorPlayReset", new PatchNode())
