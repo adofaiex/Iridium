@@ -143,6 +143,7 @@ namespace Iridium.Config
 
     public class MemorySettings
     {
+        public bool fixTextureUnload = true;
         /// <summary>
         /// 基础优化：整合旧“内存优化”系列与 FerriteCore 引擎调优的单一开关。
         /// 具体调优项在 FerriteCore 的 Config/FerriteCore.json 中微调。
