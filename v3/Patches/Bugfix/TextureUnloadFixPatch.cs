@@ -1,6 +1,7 @@
 using ADOFAI;
 using HarmonyLib;
 using Iridium.Config;
+using Iridium.UI;
 
 namespace Iridium.Patches.Bugfix
 {
@@ -10,35 +11,39 @@ namespace Iridium.Patches.Bugfix
         private static readonly AccessTools.FieldRef<scnGame, TextureManager> _imgHolderRef = 
             AccessTools.FieldRefAccess<scnGame, TextureManager>("imgHolder");
 
-        private static bool _isLoadingLevel;
+        private static int _loadDepth = 0;
 
         [HarmonyPatch(typeof(scnGame), nameof(scnGame.LoadAndPlayLevel))]
         [HarmonyPrefix]
-        public static void LoadPrefix()
-        {
-            if (!Main.Settings.memory.fixTextureUnload) return;
-            if (ADOBase.isLevelEditor) return;
-            _isLoadingLevel = true;
-        }
+        public static void LoadPrefix() => _loadDepth++;
 
         [HarmonyPatch(typeof(scnGame), nameof(scnGame.LoadAndPlayLevel))]
-        [HarmonyPostfix]
         [HarmonyFinalizer]
-        public static void LoadPostfix()
-        {
-            _isLoadingLevel = false;
-        }
+        public static void LoadFinalizer() => _loadDepth = System.Math.Max(0, _loadDepth - 1);
 
         [HarmonyPatch(typeof(scnGame), nameof(scnGame.ReloadAssets))]
         [HarmonyPrefix]
         public static void ReloadPrefix(scnGame __instance)
         {
-            if (!Main.Settings.memory.fixTextureUnload) return;
-            if (ADOBase.isLevelEditor) return;
-            if (!_isLoadingLevel) return; 
-            
-            var holder = _imgHolderRef(__instance);
-            if (holder != null) holder.MarkAllUnused();
+            if (_loadDepth <= 0 || __instance == null) return;
+            _imgHolderRef(__instance)?.MarkAllUnused();
+        }
+    }
+
+    [IriPatch(Path = "bugfix/textureUnload", Pre = typeof(MemorySettings), Condition = "fixTextureUnload")]
+    public static class FixUiTogglePatch
+    {
+        private static bool _prevState = true;
+
+        [HarmonyPatch(typeof(ImlWindow), "OnGUI")]
+        [HarmonyPostfix]
+        public static void Postfix()
+        {
+            if (_prevState != Main.Settings.memory.fixTextureUnload)
+            {
+                _prevState = Main.Settings.memory.fixTextureUnload;
+                PatchManager.UpdateAllPatches();
+            }
         }
     }
 }
