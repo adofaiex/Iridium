@@ -45,6 +45,7 @@
             </HBox>
             {isInfoExpanded('DecorationsPerFrame') && <Text text={localize('DecorationsPerFrameInfo')} style="hint" />}
         </>}
+        </View>}
 
         <Separator />
         <HBox align="center">
@@ -85,8 +86,6 @@
             <Switch value={settings.optimizer.enableJitWarmup} on-changed="OnJitWarmupToggled" />
         </HBox>
         {isInfoExpanded('EnableJitWarmup') && <Text text={localize('EnableJitWarmupInfo')} style="hint" />}
-        </View>}
-
         </View>}
 
         <HBox align="center">
