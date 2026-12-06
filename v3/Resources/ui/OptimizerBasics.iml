@@ -33,6 +33,15 @@
 
         {!settings.optimizer.dontCompress && <>
             <HBox align="center" class="indent">
+                <Text text={optLabel('EnableHybridCompression')} style="label" />
+                <Icon type="information" on-click="OnInfoToggle('EnableHybridCompression')" />
+                <Fill />
+                <Switch value={settings.optimizer.enableHybridCompression} on-changed="OnHybridCompressionToggled" />
+            </HBox>
+            {isInfoExpanded('EnableHybridCompression') && <Text text={localize('EnableHybridCompressionInfo')} style="hint" />}
+
+            <Separator />
+            <HBox align="center" class="indent">
                 <Text text={optLabel('ShowSavedMemory')} style="label" />
                 <Icon type="information" on-click="OnInfoToggle('ShowSavedMemory')" />
                 <Fill />

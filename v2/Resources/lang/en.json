@@ -5,6 +5,8 @@
   "OptimizerSettings": "Graphic Optimization Settings",
   "ShowSavedMemory": "Show Saved Memory",
   "CompressImage": "Compress Image (Recommended)",
+  "EnableHybridCompression": "Enable Hybrid Compression Mode",
+  "EnableHybridCompressionInfo": "When enabled, Iridium compresses textures using both CPU and GPU instead of CPU only. Enable this option if you want to speed up chart texture compression.",
   "RenderScale": "Render Resolution Scale",
   "RenderScalePercent": "Render Scale",
   "RenderScaleHint": "Renders levels at a lower resolution, then upscales to the screen. Big FPS gain, slightly softer image. Corrects input coordinates automatically. Only affects levels, not menus.",

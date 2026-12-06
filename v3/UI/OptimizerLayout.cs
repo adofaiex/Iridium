@@ -14,7 +14,7 @@ namespace Iridium
 			["basics"] = new[]
 			{
 				"EnableOptimizer", "RenderScale", "RenderScalePercent",
-				"CompressImage", "ShowSavedMemory", "UseLossyCompression", "LossyQuality",
+				"CompressImage", "EnableHybridCompression", "ShowSavedMemory", "UseLossyCompression", "LossyQuality",
 				"MultipleOf4", "DivideImageBy", "DontResizeCollider", "DisableShadows",
 				"ShowVRAMNotification",
 			},

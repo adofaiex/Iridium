@@ -5,6 +5,8 @@
   "OptimizerSettings": "Configuración de optimización gráfica",
   "ShowSavedMemory": "Mostrar memoria guardada",
   "CompressImage": "Comprimir imagen (recomendado)",
+  "EnableHybridCompression": "Habilitar compresión híbrida",
+  "EnableHybridCompressionInfo": "Al activarlo, Iridium comprime las texturas con CPU y GPU en lugar de solo CPU. Actívalo si quieres acelerar la compresión de texturas de los niveles.",
   "RenderScale": "Escala de resolución de renderizado",
   "RenderScalePercent": "Escala de renderizado",
   "RenderScaleHint": "Renderiza los niveles a una resolución más baja y luego escala la imagen para llenar la pantalla. Ofrece una gran mejora de FPS a cambio de una imagen ligeramente más suave. Corrige automáticamente las coordenadas de entrada. Solo afecta a los niveles, no a los menús.",

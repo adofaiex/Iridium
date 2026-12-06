@@ -560,6 +560,14 @@ namespace Iridium
                 Save();
             });
 
+            Target.RegisterHandler("OnHybridCompressionToggled", (obj) =>
+            {
+                bool value = obj is bool b ? b : false;
+                optimizer.enableHybridCompression = value;
+                Iridium.Patches.Optimizer.OptimizerShared.ResetTextureOptimizationState();
+                Save();
+            });
+
             Target.RegisterHandler("OnShowSavedMemoryToggled", (obj) =>
             {
                 bool value = obj is bool b ? b : false;

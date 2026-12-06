@@ -14,6 +14,7 @@ namespace Iridium.Config
 		public int divideBy = 1;
         public bool dontShowSavedMemory = false;
         public bool dontCompress = false;
+        public bool enableHybridCompression = false; // 混合压缩：小纹理走 Unity GPU 通道，大纹理走 System.Drawing CPU 通道
         public bool dontResizeMultipleOf4 = false;
         public bool dontResizeCollider = false;
         public bool useLossyCompression = false;

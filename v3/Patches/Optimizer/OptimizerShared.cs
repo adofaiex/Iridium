@@ -39,9 +39,25 @@ namespace Iridium.Patches.Optimizer
 			if (!string.IsNullOrEmpty(name)) decorRatios[name] = ratio;
 		}
 		private static ConcurrentDictionary<int, byte> _prefixCompletedTextures = new();
+		// Hybrid compression: textures routed to the Unity/GPU lane in Prefix, consumed by Postfix.
+		private static readonly ConcurrentDictionary<string, byte> _hybridGpuPaths = new();
+		private const int HybridGpuPathCap = 512;
 		public static float savedVRAM_MB = 0f;
 		private static int processedTextureCount = 0;
 		private const int GC_INTERVAL = 50;
+
+		public static void MarkHybridGpuPath(string filePath)
+		{
+			if (string.IsNullOrEmpty(filePath)) return;
+			if (_hybridGpuPaths.Count >= HybridGpuPathCap) _hybridGpuPaths.Clear();
+			_hybridGpuPaths[filePath] = 0;
+		}
+
+		public static bool ConsumeHybridGpuPath(string? filePath)
+		{
+			if (string.IsNullOrEmpty(filePath)) return false;
+			return _hybridGpuPaths.TryRemove(filePath, out _);
+		}
 
 		private static Func<scrVisualDecoration, Vector2>? _getSpriteUnscaledSize;
 		private static Action<scrVisualDecoration, Vector2>? _setSpriteUnscaledSize;
@@ -51,6 +67,7 @@ namespace Iridium.Patches.Optimizer
 		{
 			decorRatios.Clear();
 			_prefixCompletedTextures.Clear();
+			_hybridGpuPaths.Clear();
 			textureNameMap = new ConditionalWeakTable<Texture2D, string>();
 			savedVRAM_MB = 0f;
 			processedTextureCount = 0;
@@ -67,6 +84,7 @@ namespace Iridium.Patches.Optimizer
 		{
 			decorRatios.Clear();
 			_prefixCompletedTextures.Clear();
+			_hybridGpuPaths.Clear();
 			textureNameMap = new ConditionalWeakTable<Texture2D, string>();
 			savedVRAM_MB = 0f;
 			processedTextureCount = 0;

@@ -198,6 +198,14 @@ namespace Iridium
             if (compressEnabled)
             {
                 image.Add(Separator());
+                image.Add(IridiumPreset.SwitchOption(sizes, optimizer.enableHybridCompression, v =>
+                {
+                    optimizer.enableHybridCompression = v;
+                    OptimizerPatches.ResetTextureOptimizationState();
+                }, "EnableHybridCompression"));
+                image.Add(IridiumPreset.IconText(sizes, IconStyle.Information, "EnableHybridCompressionInfo"));
+
+                image.Add(Separator());
                 image.Add(InvertedSwitchOption(sizes, optimizer.dontShowSavedMemory, v => optimizer.dontShowSavedMemory = v, "ShowSavedMemory"));
 
                 image.Add(Separator());

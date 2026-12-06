@@ -16,6 +16,10 @@ namespace Iridium.Patches.Optimizer
 	{
 		private static int AlignTo4(int val) => Math.Max(4, (val + 2) & ~3);
 
+		// Hybrid compression: small textures take the Unity/GPU lane (fast, low CPU cost),
+		// large textures stay on the System.Drawing/CPU lane to keep the VRAM peak low.
+		private const long HybridGpuMaxFileBytes = 512 * 1024;
+
 		private static long EstimateTextureSize(Texture2D tex)
 		{
 			try
@@ -249,6 +253,16 @@ namespace Iridium.Patches.Optimizer
 				if (fileSize < 512 * 1024 && scaleFactor <= 1.01 && !alignTo4)
 					return true;
 
+				// Hybrid mode: route small textures to the Unity/GPU lane and let Postfix
+				// resize/compress them. Large textures keep the CPU lane above.
+				if (!dontCompress && Main.Settings.optimizer.enableHybridCompression && fileSize <= HybridGpuMaxFileBytes)
+				{
+					OptimizerShared.MarkHybridGpuPath(filePath);
+					Main.Logger?.Log($"[TextureManager] Hybrid compression: {filePath} ({fileSize / 1024} KB) -> Unity GPU lane");
+					fileData = null;
+					return true;
+				}
+
 				long totalAlloc = Profiler.GetTotalAllocatedMemoryLong();
 				int sysMem = SystemInfo.systemMemorySize;
 				long estimatedMem = fileSize * 8L;
@@ -294,6 +308,15 @@ namespace Iridium.Patches.Optimizer
 
 				if (!task.Wait(30000))
 				{
+					if (Main.Settings.optimizer.enableHybridCompression)
+					{
+						Main.Logger?.Log($"[TextureManager] Background resize timed out for {filePath}, falling back to Unity GPU lane");
+						OptimizerShared.MarkHybridGpuPath(filePath);
+						fileData = null;
+						resizedData = null;
+						return true;
+					}
+
 					Main.Logger?.Log($"[TextureManager] Background resize timed out for {filePath}, creating placeholder");
 					var placeholder = new Texture2D(64, 64, TextureFormat.RGBA32, false);
 					placeholder.name = filePath;
@@ -310,6 +333,14 @@ namespace Iridium.Patches.Optimizer
 
 				if (!taskSuccess || resizedData == null || resizedData.Length == 0)
 				{
+					if (Main.Settings.optimizer.enableHybridCompression)
+					{
+						Main.Logger?.Log($"[TextureManager] Background resize failed for {filePath}, falling back to Unity GPU lane");
+						OptimizerShared.MarkHybridGpuPath(filePath);
+						resizedData = null;
+						return true;
+					}
+
 					Main.Logger?.Log($"[TextureManager] Background resize failed for {filePath}, creating placeholder");
 					var placeholder = new Texture2D(64, 64, TextureFormat.RGBA32, false);
 					placeholder.name = filePath;
@@ -325,6 +356,14 @@ namespace Iridium.Patches.Optimizer
 				if (!ImageConversion.LoadImage(tex, resizedData))
 				{
 					UnityEngine.Object.DestroyImmediate(tex);
+					if (Main.Settings.optimizer.enableHybridCompression)
+					{
+						Main.Logger?.Log($"[TextureManager] LoadImage failed for {filePath}, falling back to Unity GPU lane");
+						OptimizerShared.MarkHybridGpuPath(filePath);
+						resizedData = null;
+						return true;
+					}
+
 					Main.Logger?.Log($"[TextureManager] LoadImage failed for {filePath}, creating placeholder");
 					var placeholder = new Texture2D(64, 64, TextureFormat.RGBA32, false);
 					placeholder.name = filePath;
@@ -394,6 +433,7 @@ namespace Iridium.Patches.Optimizer
 
 		public static void Postfix(ref Texture2D? __result, string filePath)
 		{
+			bool hybridGpuLane = OptimizerShared.ConsumeHybridGpuPath(filePath);
 			if (__result == null) return;
 			if (__result.width <= 32 || __result.height <= 32) return;
 
@@ -403,11 +443,16 @@ namespace Iridium.Patches.Optimizer
 				return;
 			}
 
-			if (LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch.IsLoading)
+			// Hybrid-routed textures must reach the GPU resize/compress path even while
+			// frame-spread loading is active; other textures keep the light-weight branch.
+			if (!hybridGpuLane && LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch.IsLoading)
 			{
 				TryFastCompress(ref __result);
 				return;
 			}
+
+			if (hybridGpuLane)
+				Main.Logger?.Log($"[TextureManager] Hybrid compression: {filePath} -> Unity GPU lane (Postfix)");
 
 			long oldSize = 0;
 			if (!Main.Settings.optimizer.dontShowSavedMemory)
