@@ -176,7 +176,14 @@ namespace Iridium
 
             // 自定义缓速引擎帧驱动
             if (Settings.optimizer.enableCustomEasingEngine)
-                Iridium.Core.CustomEasingEngine.Update(dt);
+            {
+                var ceCtrl = ADOBase.controller;
+                var ceCond = ADOBase.conductor;
+                if ((ceCtrl == null || !ceCtrl.paused) && (ceCond == null || ceCond.hasSongStarted))
+                {
+                    Iridium.Core.CustomEasingEngine.Update(dt);
+                }
+            }
         }
 
         private static void OnToggle(bool value)

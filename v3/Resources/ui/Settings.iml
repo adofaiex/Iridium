@@ -66,11 +66,15 @@
             </View>
         </>}
 
-        {settings.IsSearching && <>
-            <Text text={localize('SearchResults')} style="subtitle" />
-            {getSearchResults().length == 0 && <Text text={localize('SearchNoResults')} style="text-secondary" />}
-            <ForEach items={getSearchResults()} template="SearchResultBtn" />
-        </>}
+        {settings.IsSearching && <View class="background">
+            <ScrollView scrollPosition="searchScroll" height="480">
+                <VBox gap="4">
+                    <Text text={localize('SearchResults')} style="subtitle" />
+                    {getSearchResults().length == 0 && <Text text={localize('SearchNoResults')} style="text-secondary" />}
+                    <ForEach items={getSearchResults()} template="SearchResultBtn" />
+                </VBox>
+            </ScrollView>
+        </View>}
 
         <!-- Async processing status -->
         <Text text={getAsyncStatus()} style="text-secondary" />

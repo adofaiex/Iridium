@@ -48,11 +48,13 @@ namespace Iridium.Patches
 			public static class ReloadAssets_Patch
 			{
 				[HarmonyPostfix]
-				public static void Postfix(bool reloadDecorations)
+				public static void Postfix(bool force, bool reloadDecorations)
 				{
 					// ReloadAssets(reloadDecorations: false) means the caller rebuilds
 					// decorations manually right after — that is the level-load path.
-					if (!reloadDecorations)
+					// ResetScene() also calls ReloadAssets(force: false, reloadDecorations: false),
+					// so only arm the interception for forced level loads.
+					if (force && !reloadDecorations)
 						_shouldFrameSpread = true;
 				}
 			}
@@ -226,15 +228,20 @@ namespace Iridium.Patches
 				}
 
 				var moveDecImages = new List<(string name, string path)>();
+				var seenMoveDecImages = new HashSet<string>(StringComparer.Ordinal);
+				string levelDir = System.IO.Path.GetDirectoryName(instance.levelPath) ?? string.Empty;
 				foreach (var evt in instance.events)
 				{
-					if (evt.eventType != LevelEventType.MoveDecorations) continue;
+					if (evt.eventType != LevelEventType.MoveDecorations)
+						continue;
 					try
 					{
 						string? output2 = null;
-						if (evt.TryGetAndSet("decorationImage", ref output2, onlyIfEnabled: true) && !output2.IsNullOrEmpty())
+						if (evt.TryGetAndSet("decorationImage", ref output2, onlyIfEnabled: true)
+							&& !output2.IsNullOrEmpty()
+							&& seenMoveDecImages.Add(output2!))
 						{
-							string filePath2 = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(instance.levelPath), output2!);
+							string filePath2 = System.IO.Path.Combine(levelDir, output2!);
 							moveDecImages.Add((output2!, filePath2));
 						}
 					}
@@ -251,38 +258,57 @@ namespace Iridium.Patches
 					yield break;
 				}
 
+				int loadedImages = 0;
 				if (moveDecImages.Count > 0)
 				{
-					total += moveDecImages.Count;
-					for (int i = 0; i < moveDecImages.Count; i++)
+					// MoveDecorations image preloads are NOT decorations: keep the
+					// decoration counter (processed/total) untouched and show this
+					// phase with its own deduplicated count instead.
+					Iridium.UI.VRAMNotificationUI.UpdateProgress(
+						Localization.Get("LoadingMoveDecImagesProgress", 0, moveDecImages.Count));
+
+					while (loadedImages < moveDecImages.Count && !_cancelled)
 					{
-						if (_cancelled)
+						float frameStart = Time.realtimeSinceStartup;
+						do
 						{
-							Main.Logger?.Log($"[LoadingOptimization] Loading cancelled by user");
-							Iridium.UI.VRAMNotificationUI.Show(Localization.Get("LoadingDecorationsProgress", processed, total));
-							_uiCompleted = true;
-							CleanupState();
-							yield break;
+							if (_cancelled) break;
+							var (name, path) = moveDecImages[loadedImages];
+							try
+							{
+								LoadResult status;
+								instance.imgHolder.GetOrAddSprite(name, path, out status);
+								if (ADOBase.editor != null)
+									ADOBase.editor.UpdateImageLoadResult(name, status);
+							}
+							catch (System.Exception ex)
+							{
+								Main.Logger?.Error($"[LoadingOptimization] Failed to load MoveDecoration image: {ex}");
+							}
+							loadedImages++;
 						}
-						var (name, path) = moveDecImages[i];
-						Iridium.UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingDecorationsProgress", processed, total));
-						try
-						{
-							LoadResult status;
-							instance.imgHolder.GetOrAddSprite(name, path, out status);
-							if (ADOBase.editor != null)
-								ADOBase.editor.UpdateImageLoadResult(name, status);
-						}
-						catch (System.Exception ex)
-						{
-							Main.Logger?.Error($"[LoadingOptimization] Failed to load MoveDecoration image: {ex}");
-						}
-						processed++;
+						while (loadedImages < moveDecImages.Count && Time.realtimeSinceStartup - frameStart <= TIME_BUDGET_PER_FRAME);
+
+						if (_cancelled) break;
+
+						Iridium.UI.VRAMNotificationUI.UpdateProgress(
+							Localization.Get("LoadingMoveDecImagesProgress", loadedImages, moveDecImages.Count));
 						yield return null;
 					}
+
+					Main.Logger?.Log($"[LoadingOptimization] Preloaded {loadedImages}/{moveDecImages.Count} unique MoveDecoration images");
 				}
 
-				Main.Logger?.Log($"[LoadingOptimization] Finished loading {processed} decorations across multiple frames");
+				if (_cancelled)
+				{
+					Main.Logger?.Log($"[LoadingOptimization] Loading cancelled by user");
+					Iridium.UI.VRAMNotificationUI.Show(Localization.Get("LoadingDecorationsProgress", processed, total));
+					_uiCompleted = true;
+					CleanupState();
+					yield break;
+				}
+
+				Main.Logger?.Log($"[LoadingOptimization] Finished loading {processed}/{total} decorations and {loadedImages}/{moveDecImages.Count} unique images across multiple frames");
 
 				if (!Main.Settings.optimizer.dontShowSavedMemory)
 				{

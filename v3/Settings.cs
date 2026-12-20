@@ -898,6 +898,51 @@ namespace Iridium
                 Save();
             });
 
+            Target.RegisterHandler("OnOptimizeEditorPlayTransitionToggled", (obj) =>
+            {
+                bool value = obj is bool b ? b : false;
+                optimizer.optimizeEditorPlayTransition = value;
+                if (!value)
+                    Iridium.Patches.Optimizer.EditorPlayTransitionPatch.OnSettingDisabled();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+                Save();
+            });
+
+            Target.RegisterHandler("OnOptimizeEditorCameraDragToggled", (obj) =>
+            {
+                bool value = obj is bool b ? b : false;
+                optimizer.optimizeEditorCameraDrag = value;
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+                Save();
+            });
+
+            Target.RegisterHandler("OnOptimizeEditorSelectionToggled", (obj) =>
+            {
+                bool value = obj is bool b ? b : false;
+                optimizer.optimizeEditorSelection = value;
+                Iridium.Patches.Optimizer.EditorSelectionOptimizationPatch.OnSettingChanged();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+                Save();
+            });
+
+            Target.RegisterHandler("OnEnableTrackAnimationTimelineToggled", (obj) =>
+            {
+                bool value = obj is bool b ? b : false;
+                optimizer.enableTrackAnimationTimeline = value;
+                Iridium.Patches.Optimizer.EditorPlayTransitionPatch.OnTrackTimelineToggled();
+                Save();
+            });
+
+            Target.RegisterHandler("OnEnableFastChartLoadingToggled", (obj) =>
+            {
+                bool value = obj is bool b ? b : false;
+                optimizer.enableFastChartLoading = value;
+                if (!value)
+                    Iridium.Patches.Optimizer.FastChartLoadingPatch.OnSettingDisabled();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+                Save();
+            });
+
             Target.RegisterHandler("OnOptimizeDeathResetToggled", (obj) =>
             {
                 bool value = obj is bool b ? b : false;
@@ -1905,9 +1950,25 @@ namespace Iridium
                 }
             }
 
+            int rebuildBefore = _renderer.RebuildVersion;
             _renderer.Tick();
 
-            if (focusName == null) return;
+            if (_renderer.RebuildVersion == rebuildBefore || focusName == null) return;
+
+            // If IrisGoRenderer preserved the focused InputField across RebuildUI(), leave its
+            // EventSystem selection, native caret position, and IME state completely untouched.
+            if (eventSystem != null)
+            {
+                var current = eventSystem.currentSelectedGameObject;
+                if (current != null && current.activeInHierarchy && current.GetComponent<UnityEngine.UI.InputField>() != null)
+                {
+                    bool alreadyFocused = !string.IsNullOrEmpty(focusId)
+                        ? current.GetComponent<Iris.Iml.IrisGoRenderer.SuppressOnDestroy>()?.FieldId == focusId
+                        : current.name == focusName;
+                    if (alreadyFocused) return;
+                }
+            }
+
             foreach (var candidate in Resources.FindObjectsOfTypeAll<UnityEngine.UI.InputField>())
             {
                 if (candidate == null) continue;           // destroyed entries are reported
@@ -1927,6 +1988,7 @@ namespace Iridium
                 }
                 if (!match) continue;
                 if (!candidate.gameObject.activeInHierarchy) continue;
+                eventSystem?.SetSelectedGameObject(candidate.gameObject);
                 candidate.ActivateInputField();
 
                 int length = candidate.text != null ? candidate.text.Length : 0;
@@ -1972,7 +2034,7 @@ namespace Iridium
             // The user is placing the caret by hand (or selecting text) — their click wins.
             // Without this, the frames of caret re-application that follow a rebuild would
             // snap the caret back to the pre-rebuild position (often 0).
-            if (Input.GetMouseButtonDown(0) || Input.GetMouseButton(0))
+            if (Input.GetMouseButtonDown(0) || Input.GetMouseButton(0) || Input.anyKeyDown)
             {
                 _caretField = null;
                 return;

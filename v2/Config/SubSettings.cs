@@ -83,11 +83,21 @@ namespace Iridium.Config
         public bool rangeBasedRedraw = false;              // 范围式重绘(Holds/Planets/Nums)
         public bool skipRedundantRemakePath = false;       // 跳过重复的RemakePath调用
         public bool optimizeOffsetFloorEvents = false;     // 优化 OffsetFloorIDsInEvents
-        public bool skipApplyEventsOnInsert = false;       // 增量插入时跳过 ApplyEventsToFloors
+        public bool skipApplyEventsOnInsert = false;       // 已废弃：会导致砖块变白/事件状态丢失，保留字段仅用于旧配置兼容
 
         // 2.1.0 新增热路径优化（自 v3 移植，适用 2.9.8 的部分）
         // 编辑器交互优化：SaveState 冗余全谱拷贝、装饰/事件查找索引与搜索
         public bool optimizeEditorInteractions = false;
+        // 编辑器进出打谱加速：保留纹理缓存、跳过重复装饰物复位/冗余 RemakePath，虚拟化 MoveDecorations/MoveTrack/Appear/Disappear
+        public bool optimizeEditorPlayTransition = false;
+        // 视野拖动流畅优化：拖动/缩放编辑器视野时跳过视野外装饰物的每帧更新
+        public bool optimizeEditorCameraDrag = false;
+        // 点击选中与属性面板加速：常驻砖块-事件索引、复用事件指示器、属性启用状态单次刷新
+        public bool optimizeEditorSelection = false;
+        // 轨道动画时间轴优化（仿 ADOKTL）：将 MoveTrack 与砖块出现/消失编译为扁平时间索引数组
+        public bool enableTrackAnimationTimeline = false;
+        // 极速谱面加载：并行事件解码、O(1) 纹理装饰物字典、并行预读图片、跳过加载期 UnloadUnusedAssets
+        public bool enableFastChartLoading = false;
         // 死亡重开复位优化：跳过未变化砖块的 ResetToLevelStart、复用 Hold 对象
         public bool optimizeDeathReset = false;
         // 装饰物复位优化：只对播放期被改动过的装饰物重跑 Setup

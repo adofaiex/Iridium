@@ -74,9 +74,11 @@ namespace Iridium
 
 			// Editor
 			list.Add(new Entry("EnableEditorFloorOptimization", "editor", null, null, "EditorFloorOptimizations"));
+			list.Add(new Entry("OptimizeEditorCameraDrag", "editor", null, null, "EditorFloorOptimizations"));
+			list.Add(new Entry("OptimizeEditorSelection", "editor", null, null, "EditorFloorOptimizations"));
 			string[] editor = {
 				"IncrementalFloorInsert", "RangeBasedRedraw", "SkipRedundantRemakePath",
-				"OptimizeOffsetFloorEvents", "SkipApplyEventsOnInsert",
+				"OptimizeOffsetFloorEvents",
 				"EnableEditorShortcuts", "ShortcutSelectAll", "ShortcutDeselectAll",
 				"ShortcutToggleVisibility", "ShortcutFocusDecoration", "ShortcutGoToFloor",
 				"ShortcutSelectAllFloors", "ShortcutPopupSave", "ShortcutPopupDiscard",

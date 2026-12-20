@@ -213,7 +213,12 @@ namespace Iridium
             // （补丁已卸载不会再创建新的），避免精灵卡在中间状态。
             if (Settings.optimizer.enableCustomEasingEngine || Iridium.Core.CustomEasingEngine.ActiveCount > 0)
             {
-                Iridium.Core.CustomEasingEngine.Update(dt);
+                var ceCtrl = ADOBase.controller;
+                var ceCond = ADOBase.conductor;
+                if ((ceCtrl == null || !ceCtrl.paused) && (ceCond == null || ceCond.hasSongStarted))
+                {
+                    Iridium.Core.CustomEasingEngine.Update(dt);
+                }
             }
 
             // 静态装饰物合批渲染（每帧提交）

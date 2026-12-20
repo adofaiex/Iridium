@@ -135,15 +135,6 @@
             </HBox>
             {isInfoExpanded('IncrementalFloorInsert') && <Text text={localize('IncrementalFloorInsertInfo')} style="hint" />}
 
-            <Separator />
-            <HBox align="center">
-                <Text text={localize('SkipApplyEventsOnInsert')} style="label" />
-                <Icon type="information" on-click="OnInfoToggle('SkipApplyEventsOnInsert')" />
-                <Fill />
-                <Checkbox value={settings.optimizer.skipApplyEventsOnInsert} on-changed="OnSkipApplyEventsOnInsertToggled" />
-            </HBox>
-            {isInfoExpanded('SkipApplyEventsOnInsert') && <Text text={localize('SkipApplyEventsOnInsertInfo')} style="hint" />}
-
             {settings.optimizer.incrementalFloorInsert && <>
                 <Separator />
                 <HBox align="center">
@@ -173,5 +164,23 @@
                 {isInfoExpanded('OptimizeOffsetFloorEvents') && <Text text={localize('OptimizeOffsetFloorEventsInfo')} style="hint" />}
             </>}
         </>}
+
+        <Separator />
+        <HBox align="center">
+            <Text text={localize('OptimizeEditorCameraDrag')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('OptimizeEditorCameraDrag')" />
+            <Fill />
+            <Switch value={settings.optimizer.optimizeEditorCameraDrag} on-changed="OnOptimizeEditorCameraDragToggled" />
+        </HBox>
+        {isInfoExpanded('OptimizeEditorCameraDrag') && <Text text={localize('OptimizeEditorCameraDragInfo')} style="hint" />}
+
+        <Separator />
+        <HBox align="center">
+            <Text text={localize('OptimizeEditorSelection')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('OptimizeEditorSelection')" />
+            <Fill />
+            <Switch value={settings.optimizer.optimizeEditorSelection} on-changed="OnOptimizeEditorSelectionToggled" />
+        </HBox>
+        {isInfoExpanded('OptimizeEditorSelection') && <Text text={localize('OptimizeEditorSelectionInfo')} style="hint" />}
     </VBox>
 </Iris>

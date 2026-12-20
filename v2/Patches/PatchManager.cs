@@ -4,6 +4,7 @@ using System.Reflection;
 using HarmonyLib;
 using Iridium.Config;
 using Iridium.Core;
+using Iridium.Patches.Optimizer;
 
 namespace Iridium.Patches
 {
@@ -157,8 +158,6 @@ namespace Iridium.Patches
                 () => editorMaster() && Main.Settings.optimizer.incrementalFloorInsert && Main.Settings.optimizer.skipRedundantRemakePath));
             _definitions.Add(new PatchDef(typeof(EditorFloorOptimizationPatches.OffsetFloorIDsOptimizationPatch),
                 () => editorMaster() && Main.Settings.optimizer.incrementalFloorInsert && Main.Settings.optimizer.optimizeOffsetFloorEvents));
-            _definitions.Add(new PatchDef(typeof(EditorFloorOptimizationPatches.SkipApplyEventsOnInsertPatch),
-                () => editorMaster() && Main.Settings.optimizer.incrementalFloorInsert && Main.Settings.optimizer.skipApplyEventsOnInsert));
             _definitions.Add(new PatchDef(typeof(EditorFloorOptimizationPatches.EditorDrawHoldsDuplicateSkipPatch),
                 () => editorMaster() && Main.Settings.optimizer.incrementalFloorInsert));
             _definitions.Add(new PatchDef(typeof(EditorFloorOptimizationPatches.EditorDrawMultiPlanetDuplicateSkipPatch),
@@ -195,6 +194,89 @@ namespace Iridium.Patches
             _definitions.Add(new PatchDef(typeof(EditorSearchOptimizationPatch.ShowTabsForFloorPatch), editorInteractionsCond));
             _definitions.Add(new PatchDef(typeof(EditorSearchOptimizationPatch.ShowPanelOfEventPatch), editorInteractionsCond));
             _definitions.Add(new PatchDef(typeof(EditorSearchOptimizationPatch.SearchByCommentPatch), editorInteractionsCond));
+
+            var editorCameraDragCond = () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.optimizeEditorCameraDrag;
+            _definitions.Add(new PatchDef(typeof(EditorCameraDragOptimizationPatch.CameraMotionDetectPatch), editorCameraDragCond));
+            _definitions.Add(new PatchDef(typeof(EditorCameraDragOptimizationPatch.CameraDragMarkPatch), editorCameraDragCond));
+            _definitions.Add(new PatchDef(typeof(EditorCameraDragOptimizationPatch.UpdatePositionSkipPatch), editorCameraDragCond));
+            _definitions.Add(new PatchDef(typeof(EditorCameraDragOptimizationPatch.UpdateHitboxStateSkipPatch), editorCameraDragCond));
+            _definitions.Add(new PatchDef(typeof(EditorCameraDragOptimizationPatch.UpdateShaderSkipPatch), editorCameraDragCond));
+
+            var editorSelectionCond = () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.optimizeEditorSelection;
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.GetFloorEventsIndexPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.ShowTabsForFloorPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.ShowPanelOfEventPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.ShowEventIndicatorsIndexPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.DestroyEventIndicatorsFastPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.SetPropertiesDeferTogglePatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.ToggleOthersEnabledSuppressPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.EditorApplyDirtyPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.GameApplyDirtyPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.LevelDecodeDirtyPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.OffsetFloorIdsDirtyPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.AddEventDirtyPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.RemoveEventDirtyPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.PasteEventsDirtyPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.UndoRedoDirtyPatch), editorSelectionCond));
+            _definitions.Add(new PatchDef(typeof(EditorSelectionOptimizationPatch.PropertyControlEditDirtyPatch), editorSelectionCond));
+
+            var editorPlayTransitionCond = () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.optimizeEditorPlayTransition;
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.EditorPlayPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.EditorSwitchToEditModePatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.SkipUnloadUnusedAssetsFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.SaveStateDirtyPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.OpenLevelResetPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.NewLevelResetPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.UndoOrRedoResetPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ScnGameResetPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.EditorApplyEventsDirtyPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ScnGameRemakePathDirtyPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.CreateDecorationDirtyPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ClearDecorationsDirtyPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.EditorRemakePathFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ReloadAssetsFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ApplyEventsFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ApplyEventVirtualInterceptPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.PrepVfxFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.EditorDrawHoldsFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.EditorDrawMultiPlanetFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.EditorDrawFloorNumsFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.EditorDrawFloorOffsetLinesFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.VfxPlusUpdateVirtualPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.VfxPlusScrubFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ResetSceneFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.EditorDecorationResetFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TextureLookupSkipDiskStatPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ClearFloorGlowsFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ShowEmptyDecorationsFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.ToggleCollidersFastPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.SkipSetColliderDuringExitResetPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.FlushCollidersOnClickPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackMoveDecoPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackSetTextPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackSetObjectPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackDecoHitFloorPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackDecoHitboxPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackMoveFloorPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackRecolorFloorPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackFloorAppearPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackFloorDisappearPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackSortingOrderPatch), editorPlayTransitionCond));
+            _definitions.Add(new PatchDef(typeof(EditorPlayTransitionPatch.TrackFloorLightUpPatch), editorPlayTransitionCond));
+
+            var fastChartLoadingCond = () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.enableFastChartLoading;
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.LevelDataParallelDecodePatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.LevelEventFastDecodePatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.TryAddDecorationFastPatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.ClearDecorationsFastTrackPatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.CreateDecorationHitboxDedupePatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.SkipDuplicateUpdateHitboxPatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.AddSpriteZeroSyscallPatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.RDFilePrefetchReadPatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.SkipMidLoadUnloadUnusedAssetsPatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.ReloadAssetsArmPatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.FastUpdateDecorationObjectsPatch), fastChartLoadingCond));
+            _definitions.Add(new PatchDef(typeof(FastChartLoadingPatch.CancelOnDestroyPatch), fastChartLoadingCond));
 
             var deathResetCond = () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.optimizeDeathReset;
             _definitions.Add(new PatchDef(typeof(DeathResetFloorPatch), deathResetCond));
@@ -356,6 +438,11 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
                 typeof(ExtremeOptimizationPatches),
                 typeof(EditorFloorOptimizationPatches),
                 typeof(EditorEventIndexPatch),
+                typeof(EditorCameraDragOptimizationPatch),
+                typeof(EditorSelectionOptimizationPatch),
+                typeof(EditorPlayTransitionPatch),
+                typeof(EditorSearchOptimizationPatch),
+                typeof(FastChartLoadingPatch),
                 typeof(FfxGetComponentsFastPatch),
                 typeof(LoadProfilerPatch),
                 typeof(LazyTopGlowPatch),

@@ -23,6 +23,8 @@ namespace Iridium.Patches
 			.WithChild("customEasing", new PatchNode())
 			.WithChild("hitchGuard", new PatchNode())
 			.WithChild("editorPerf", new PatchNode())
+			.WithChild("editorPlayTransition", new PatchNode())
+			.WithChild("fastChartLoading", new PatchNode())
 			.WithChild("deathReset", new PatchNode())
 			.WithChild("decorReset", new PatchNode())
 			.WithChild("hold", new PatchNode())

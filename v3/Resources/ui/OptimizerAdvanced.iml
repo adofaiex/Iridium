@@ -102,6 +102,22 @@
         {isInfoExpanded('OptimizeEditorInteractions') && <Text text={localize('OptimizeEditorInteractionsInfo')} style="hint" />}
 
         <HBox align="center">
+            <Text text={optLabel('OptimizeEditorPlayTransition')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('OptimizeEditorPlayTransition')" />
+            <Fill />
+            <Switch value={settings.optimizer.optimizeEditorPlayTransition} on-changed="OnOptimizeEditorPlayTransitionToggled" />
+        </HBox>
+        {isInfoExpanded('OptimizeEditorPlayTransition') && <Text text={localize('OptimizeEditorPlayTransitionInfo')} style="hint" />}
+
+        <HBox align="center">
+            <Text text={optLabel('EnableTrackAnimationTimeline')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('EnableTrackAnimationTimeline')" />
+            <Fill />
+            <Switch value={settings.optimizer.enableTrackAnimationTimeline} on-changed="OnEnableTrackAnimationTimelineToggled" />
+        </HBox>
+        {isInfoExpanded('EnableTrackAnimationTimeline') && <Text text={localize('EnableTrackAnimationTimelineInfo')} style="hint" />}
+
+        <HBox align="center">
             <Text text={optLabel('OptimizeEventProcessing')} style="label" />
             <Icon type="information" on-click="OnInfoToggle('OptimizeEventProcessing')" />
             <Fill />
@@ -127,6 +143,14 @@
 
         <Separator />
         <Text text={localize('LoadingOptimizations')} style="subtitle" />
+        <HBox align="center">
+            <Text text={optLabel('EnableFastChartLoading')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('EnableFastChartLoading')" />
+            <Fill />
+            <Switch value={settings.optimizer.enableFastChartLoading} on-changed="OnEnableFastChartLoadingToggled" />
+        </HBox>
+        {isInfoExpanded('EnableFastChartLoading') && <Text text={localize('EnableFastChartLoadingInfo')} style="hint" />}
+
         <HBox align="center">
             <Text text={optLabel('CustomLevelReadOptimization')} style="label" />
             <Icon type="information" on-click="OnInfoToggle('CustomLevelReadOptimization')" />

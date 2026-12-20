@@ -796,26 +796,10 @@ namespace Iridium.Patches
 
 		#endregion
 
-		#region Patch: Skip ApplyEventsToFloors during incremental insert
-
-		/// <summary>Skip the full ApplyEventsToFloors on incremental insert; OffsetFloorIDsInEvents already offset the event floor IDs.</summary>
-		[IriPatch(Path = "optimizer/editorFloor/insert", Pre = typeof(OptimizerSettings), Condition = "enableEditorFloorOptimization,incrementalFloorInsert,skipApplyEventsOnInsert")]
-		[HarmonyPatch(typeof(scnGame), "ApplyEventsToFloors",
-			new[] { typeof(List<scrFloor>) })]
-		public static class SkipApplyEventsOnInsertPatch
-		{
-			[HarmonyPrefix]
-			public static bool Prefix()
-			{
-				if (!Main.Settings.optimizer.enableEditorFloorOptimization) return true;
-				if (!_incrementalMode) return true;
-				if (!Main.Settings.optimizer.skipApplyEventsOnInsert) return true;
-
-				return false;
-			}
-		}
-
-		#endregion
+		// NOTE: the former "skip ApplyEventsToFloors on incremental insert" patch was removed.
+		// MakeLevel resets every floor's style/color and RebuildPositionsAndAngles calls
+		// scrFloor.Reset() on reused floors; without the following ApplyEventsToFloors all
+		// floors stay at the default white material and event-driven floor state is lost.
 
 		#region Patch: Skip duplicated draws during incremental rebuild
 

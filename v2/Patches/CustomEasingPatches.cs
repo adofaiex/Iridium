@@ -393,7 +393,10 @@ namespace Iridium.Patches
                     {
                         bool hasImg = !string.IsNullOrEmpty(__instance.targetImageFilename);
                         var sprites = scrDecorationManager.instance.imageHolder.customSprites;
-                        ((scrParticleDecoration)dec).SetSprite(hasImg ? sprites[__instance.targetImageFilename] : null);
+                        TextureManager.CustomSprite? cs = null;
+                        if (hasImg)
+                            sprites.TryGetValue(__instance.targetImageFilename, out cs);
+                        ((scrParticleDecoration)dec).SetSprite(cs);
                     }
                     } // end foreach dec
                 } // end foreach tag

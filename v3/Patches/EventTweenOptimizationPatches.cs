@@ -49,6 +49,7 @@ namespace Iridium.Patches
 			[HarmonyPrefix]
 			public static bool Prefix(ffxMoveFloorPlus __instance, ref IEnumerable<Tween> __result)
 			{
+				if (Optimizer.EditorPlayTransitionPatch.IsVirtualHost(__instance)) return true;
 				if (!Main.Settings.optimizer.optimizeEventProcessing) return true;
 				if (TryGetCached(__instance, out var cached))
 				{
@@ -61,6 +62,7 @@ namespace Iridium.Patches
 			[HarmonyPostfix]
 			public static void Postfix(ffxMoveFloorPlus __instance, IEnumerable<Tween> __result)
 			{
+				if (Optimizer.EditorPlayTransitionPatch.IsVirtualHost(__instance)) return;
 				if (!Main.Settings.optimizer.optimizeEventProcessing) return;
 				StoreCache(__instance, __result);
 			}
@@ -74,6 +76,7 @@ namespace Iridium.Patches
 			[HarmonyPrefix]
 			public static bool Prefix(ffxMoveDecorationsPlus __instance, ref IEnumerable<Tween> __result)
 			{
+				if (Optimizer.EditorPlayTransitionPatch.IsVirtualHost(__instance)) return true;
 				if (!Main.Settings.optimizer.optimizeEventProcessing) return true;
 				if (TryGetCached(__instance, out var cached))
 				{
@@ -86,6 +89,7 @@ namespace Iridium.Patches
 			[HarmonyPostfix]
 			public static void Postfix(ffxMoveDecorationsPlus __instance, IEnumerable<Tween> __result)
 			{
+				if (Optimizer.EditorPlayTransitionPatch.IsVirtualHost(__instance)) return;
 				if (!Main.Settings.optimizer.optimizeEventProcessing) return;
 				StoreCache(__instance, __result);
 			}

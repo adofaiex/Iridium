@@ -362,6 +362,28 @@ namespace Iridium
                 AsyncPatchManager.UpdateOptimizerPatchesAsync();
             }, "OptimizeEditorInteractions"));
             rendering.Add(Separator());
+            rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.optimizeEditorPlayTransition, v =>
+            {
+                optimizer.optimizeEditorPlayTransition = v;
+                if (!v)
+                    Iridium.Patches.Optimizer.EditorPlayTransitionPatch.OnSettingDisabled();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+            }, "OptimizeEditorPlayTransition"));
+            rendering.Add(Separator());
+            rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.enableTrackAnimationTimeline, v =>
+            {
+                optimizer.enableTrackAnimationTimeline = v;
+                Iridium.Patches.Optimizer.EditorPlayTransitionPatch.OnTrackTimelineToggled();
+            }, "EnableTrackAnimationTimeline"));
+            rendering.Add(Separator());
+            rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.enableFastChartLoading, v =>
+            {
+                optimizer.enableFastChartLoading = v;
+                if (!v)
+                    Iridium.Patches.Optimizer.FastChartLoadingPatch.OnSettingDisabled();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+            }, "EnableFastChartLoading"));
+            rendering.Add(Separator());
             rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.optimizeDeathReset, v =>
             {
                 optimizer.optimizeDeathReset = v;
@@ -604,12 +626,6 @@ namespace Iridium
                 if (optimizer.incrementalFloorInsert)
                 {
                     editorFloor.Add(Separator());
-                    editorFloor.Add(IridiumPreset.SwitchOption(sizes, optimizer.skipApplyEventsOnInsert, v =>
-                    {
-                        optimizer.skipApplyEventsOnInsert = v;
-                        AsyncPatchManager.UpdateOptimizerPatchesAsync();
-                    }, "SkipApplyEventsOnInsert"));
-                    editorFloor.Add(Separator());
                     editorFloor.Add(IridiumPreset.SwitchOption(sizes, optimizer.rangeBasedRedraw, v =>
                     {
                         optimizer.rangeBasedRedraw = v;
@@ -631,6 +647,19 @@ namespace Iridium
                 editorFloor.Add(Separator());
                 editorFloor.Add(IridiumPreset.IconText(sizes, IconStyle.Warning, "EditorFloorOptimizationWarning"));
             }
+            editorFloor.Add(Separator());
+            editorFloor.Add(IridiumPreset.SwitchOption(sizes, optimizer.optimizeEditorCameraDrag, v =>
+            {
+                optimizer.optimizeEditorCameraDrag = v;
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+            }, "OptimizeEditorCameraDrag"));
+            editorFloor.Add(Separator());
+            editorFloor.Add(IridiumPreset.SwitchOption(sizes, optimizer.optimizeEditorSelection, v =>
+            {
+                optimizer.optimizeEditorSelection = v;
+                Iridium.Patches.Optimizer.EditorSelectionOptimizationPatch.OnSettingChanged();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+            }, "OptimizeEditorSelection"));
             body.Add(VBox(ContainerStyle.Background, null, WithWidthMax(editorFloor.ToArray())));
 
             // 大谱面加载优化：独立于优化器总开关的功能（不放在 Enabled 里）

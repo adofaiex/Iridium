@@ -48,12 +48,12 @@ namespace Iridium.Patches
 		}
 
 		// ShowTabsForFloor 复刻需要的私有成员
-		private static readonly Func<InspectorPanel, string, bool, bool> _modifyMessageText =
-			FastDelegate.Open<Func<InspectorPanel, string, bool, bool>>(
+		private static readonly Action<InspectorPanel, string, bool> _modifyMessageText =
+			FastDelegate.Open<Action<InspectorPanel, string, bool>>(
 				AccessTools.Method(typeof(InspectorPanel), "ModifyMessageText",
 					new[] { typeof(string), typeof(bool) }));
-		private static readonly Func<InspectorPanel, string, float, bool, bool> _modifyMessageTextY =
-			FastDelegate.Open<Func<InspectorPanel, string, float, bool, bool>>(
+		private static readonly Action<InspectorPanel, string, float, bool> _modifyMessageTextY =
+			FastDelegate.Open<Action<InspectorPanel, string, float, bool>>(
 				AccessTools.Method(typeof(InspectorPanel), "ModifyMessageText",
 					new[] { typeof(string), typeof(float), typeof(bool) }));
 

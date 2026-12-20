@@ -222,6 +222,178 @@ namespace Iridium.Patches.Optimizer
 			return null;
 		}
 
+		internal static bool TryDecodeAndResizeToRawPixels(
+			byte[] imageData,
+			double scaleFactor,
+			bool alignTo4,
+			out byte[]? rawPixels,
+			out bool hasAlpha,
+			out int originalW,
+			out int originalH,
+			out int newW,
+			out int newH)
+		{
+			rawPixels = null;
+			hasAlpha = false;
+			originalW = originalH = newW = newH = 0;
+
+			try
+			{
+				using var ms = new MemoryStream(imageData);
+				using var srcBitmap = new System.Drawing.Bitmap(ms);
+
+				originalW = srcBitmap.Width;
+				originalH = srcBitmap.Height;
+
+				newW = (int)Math.Round(originalW / scaleFactor);
+				newH = (int)Math.Round(originalH / scaleFactor);
+				if (newW < 4) newW = 4;
+				if (newH < 4) newH = 4;
+
+				const int maxTexSize = 2048;
+				if (newW > maxTexSize || newH > maxTexSize)
+				{
+					double ratio = Math.Min((double)maxTexSize / newW, (double)maxTexSize / newH);
+					newW = (int)Math.Round(newW * ratio);
+					newH = (int)Math.Round(newH * ratio);
+				}
+
+				if (alignTo4)
+				{
+					newW = ((newW + 3) / 4) * 4;
+					newH = ((newH + 3) / 4) * 4;
+				}
+
+				System.Drawing.Bitmap target = srcBitmap;
+				System.Drawing.Bitmap? resized = null;
+				try
+				{
+					if (newW != originalW || newH != originalH)
+					{
+						resized = new System.Drawing.Bitmap(newW, newH, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+						using (var g = System.Drawing.Graphics.FromImage(resized))
+						{
+							g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
+							g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+							g.DrawImage(srcBitmap, 0, 0, newW, newH);
+						}
+						target = resized;
+					}
+
+					var rect = new System.Drawing.Rectangle(0, 0, newW, newH);
+					var data = target.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+					try
+					{
+						int stride = data.Stride;
+						int rowBytes = newW * 4;
+						byte[] rowBuf = new byte[rowBytes];
+						byte[] rgba = new byte[rowBytes * newH];
+						long scan0 = data.Scan0.ToInt64();
+						bool alphaFound = false;
+
+						for (int y = 0; y < newH; y++)
+						{
+							System.Runtime.InteropServices.Marshal.Copy(new IntPtr(scan0 + (long)y * stride), rowBuf, 0, rowBytes);
+							int dstRow = (newH - 1 - y) * rowBytes;
+							for (int x = 0; x < rowBytes; x += 4)
+							{
+								byte b = rowBuf[x];
+								byte g = rowBuf[x + 1];
+								byte r = rowBuf[x + 2];
+								byte a = rowBuf[x + 3];
+								rgba[dstRow + x] = r;
+								rgba[dstRow + x + 1] = g;
+								rgba[dstRow + x + 2] = b;
+								rgba[dstRow + x + 3] = a;
+								if (a < 255) alphaFound = true;
+							}
+						}
+
+						hasAlpha = alphaFound;
+						if (!alphaFound)
+						{
+							int pixelCount = newW * newH;
+							byte[] rgb = new byte[pixelCount * 3];
+							int di = 0;
+							for (int si = 0; si < rgba.Length; si += 4)
+							{
+								rgb[di] = rgba[si];
+								rgb[di + 1] = rgba[si + 1];
+								rgb[di + 2] = rgba[si + 2];
+								di += 3;
+							}
+							rawPixels = rgb;
+						}
+						else
+						{
+							rawPixels = rgba;
+						}
+						return true;
+					}
+					finally
+					{
+						target.UnlockBits(data);
+					}
+				}
+				finally
+				{
+					resized?.Dispose();
+				}
+			}
+			catch
+			{
+				rawPixels = null;
+				hasAlpha = false;
+				return false;
+			}
+		}
+
+		private static Texture2D UploadRawPixelTexture(
+			string filePath,
+			byte[] rawPixels,
+			bool hasAlpha,
+			int origW,
+			int origH,
+			int newW,
+			int newH,
+			bool dontCompress)
+		{
+			var tex = new Texture2D(newW, newH, hasAlpha ? TextureFormat.RGBA32 : TextureFormat.RGB24, false);
+			tex.LoadRawTextureData(rawPixels);
+			tex.name = filePath;
+			tex.wrapMode = TextureWrapMode.Repeat;
+
+			if (!dontCompress)
+			{
+				tex.Compress(false);
+				tex.Apply(false, true);
+			}
+			else
+			{
+				tex.Apply(false, false);
+			}
+
+			if (origW != newW || origH != newH)
+			{
+				float avgRatio = ((float)origW / newW + (float)origH / newH) * 0.5f;
+				OptimizerShared.RecordDecorRatio(tex, filePath, new Vector3(avgRatio, avgRatio, 1f));
+			}
+
+			try { OptimizerShared.textureNameMap.Add(tex, filePath); } catch { }
+			OptimizerShared.MarkPrefixCompleted(tex);
+
+			if (!Main.Settings.optimizer.dontShowSavedMemory && origW > 0 && origH > 0)
+			{
+				long oldSizeEst = (long)origW * origH * 4L;
+				long newSizeEst = Profiler.GetRuntimeMemorySizeLong(tex);
+				if (newSizeEst <= 0) newSizeEst = (long)tex.width * tex.height * 4L;
+				OptimizerShared.savedVRAM_MB += (oldSizeEst - newSizeEst) / 1048576f;
+			}
+
+			OptimizerShared.IncrementProcessedTextureCount();
+			return tex;
+		}
+
 		[HarmonyPrefix]
 		public static bool Prefix(string filePath, ref LoadResult status, int maxSideSize, ref Texture2D __result)
 		{
@@ -232,9 +404,6 @@ namespace Iridium.Patches.Optimizer
 				if (GCS.internalLevelName != null || ADOBase.isBundleLevel)
 					return true;
 
-				if (!RDFile.Exists(filePath))
-					return true;
-
 				if (!Main.Settings.optimizer.enableOptimizer)
 					return true;
 
@@ -242,12 +411,39 @@ namespace Iridium.Patches.Optimizer
 				bool dontCompress = Main.Settings.optimizer.dontCompress;
 				bool alignTo4 = !Main.Settings.optimizer.dontResizeMultipleOf4;
 
-				if (scaleFactor <= 1.01 && dontCompress && !alignTo4)
-					return true;
+				if (FastChartLoadingPatch.TryConsumePrefetchedTexture(
+					filePath, out var prePixels, out bool preHasAlpha, out var preRaw,
+					out int pOrigW, out int pOrigH, out int pNewW, out int pNewH))
+				{
+					if (prePixels != null && prePixels.Length > 0 && pNewW > 0 && pNewH > 0)
+					{
+						var preTex = UploadRawPixelTexture(filePath, prePixels, preHasAlpha, pOrigW, pOrigH, pNewW, pNewH, dontCompress);
+						status = LoadResult.Successful;
+						__result = preTex;
+						return false;
+					}
+					else if (preRaw != null && preRaw.Length > 0)
+					{
+						fileData = preRaw;
+					}
+				}
 
-				fileData = RDFile.ReadAllBytes(filePath, out status);
-				if (fileData == null || fileData.Length == 0)
-					return true;
+				if (fileData == null)
+				{
+					if (!RDFile.Exists(filePath))
+						return true;
+
+					if (scaleFactor <= 1.01 && dontCompress && !alignTo4)
+						return true;
+
+					fileData = RDFile.ReadAllBytes(filePath, out status);
+					if (fileData == null || fileData.Length == 0)
+						return true;
+				}
+				else
+				{
+					status = LoadResult.Successful;
+				}
 
 				long fileSize = fileData.Length;
 				if (fileSize < 512 * 1024 && scaleFactor <= 1.01 && !alignTo4)
@@ -287,6 +483,40 @@ namespace Iridium.Patches.Optimizer
 						fileData = null;
 						return false;
 					}
+				}
+
+				if (Main.Settings.optimizer.enableFastChartLoading)
+				{
+					byte[]? rawPixels = null;
+					bool rawHasAlpha = false;
+					int rOrigW = 0, rOrigH = 0, rNewW = 0, rNewH = 0;
+					bool rawOk = false;
+
+					var rawSrc = fileData;
+					var rawTask = Task.Run(() =>
+					{
+						rawOk = TryDecodeAndResizeToRawPixels(
+							rawSrc, scaleFactor, alignTo4,
+							out rawPixels, out rawHasAlpha,
+							out rOrigW, out rOrigH, out rNewW, out rNewH);
+					});
+
+					if (rawTask.Wait(30000) && rawOk && rawPixels != null && rawPixels.Length > 0 && rNewW > 0 && rNewH > 0)
+					{
+						var rawTex = UploadRawPixelTexture(filePath, rawPixels, rawHasAlpha, rOrigW, rOrigH, rNewW, rNewH, dontCompress);
+						fileData = null;
+						status = LoadResult.Successful;
+						__result = rawTex;
+						return false;
+					}
+
+					fileData = null;
+					if (Main.Settings.optimizer.enableHybridCompression)
+					{
+						OptimizerShared.MarkHybridGpuPath(filePath);
+						return true;
+					}
+					return true;
 				}
 
 				int origW = 0, origH = 0, newW = 0, newH = 0;
@@ -412,7 +642,7 @@ namespace Iridium.Patches.Optimizer
 				__result = tex;
 
 				OptimizerShared.IncrementProcessedTextureCount();
-				if (OptimizerShared.GetProcessedTextureCount() % OptimizerShared.GetGcInterval() == 0)
+				if (!FastChartLoadingPatch.IsLoading && OptimizerShared.GetProcessedTextureCount() % OptimizerShared.GetGcInterval() == 0)
 				{
 					GC.Collect();
 					Resources.UnloadUnusedAssets();

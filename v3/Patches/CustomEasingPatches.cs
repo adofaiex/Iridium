@@ -158,6 +158,27 @@ namespace Iridium.Patches
 		[HarmonyPatch(typeof(ffxMoveDecorationsPlus), "StartEffect")]
 		public static class MoveDecorationPatch
 		{
+			// 3.4.0-only fields resolved via FieldRef so v3 compiles cleanly against 3.3.0
+			private static readonly AccessTools.FieldRef<ffxMoveDecorationsPlus, bool>? _cropPivotUsedRef =
+				SafeFieldRef<ffxMoveDecorationsPlus, bool>("cropPivotOffsetUsed");
+			private static readonly AccessTools.FieldRef<ffxMoveDecorationsPlus, Vector2>? _cropPivotTargetRef =
+				SafeFieldRef<ffxMoveDecorationsPlus, Vector2>("targetCropPivotOffset");
+			private static readonly AccessTools.FieldRef<scrVisualDecoration, Vector2>? _decCropPivotRef =
+				SafeFieldRef<scrVisualDecoration, Vector2>("croppedPivotOffset");
+
+			private static AccessTools.FieldRef<T, F>? SafeFieldRef<T, F>(string fieldName) where T : class
+			{
+				try
+				{
+					var fi = AccessTools.Field(typeof(T), fieldName);
+					return fi != null ? AccessTools.FieldRefAccess<T, F>(fi) : null;
+				}
+				catch
+				{
+					return null;
+				}
+			}
+
 			[HarmonyPrefix]
 			public static bool Prefix(ffxMoveDecorationsPlus __instance, scrPlanet planet)
 			{
@@ -293,19 +314,35 @@ namespace Iridium.Patches
 					{
 						bool hasImg = !string.IsNullOrEmpty(__instance.targetImageFilename);
 						var sprites = scrDecorationManager.instance.imageHolder.customSprites;
-						((scrParticleDecoration)dec).SetSprite(hasImg ? sprites[__instance.targetImageFilename] : null);
+						TextureManager.CustomSprite? cs = null;
+						if (hasImg)
+							sprites.TryGetValue(__instance.targetImageFilename, out cs);
+						((scrParticleDecoration)dec).SetSprite(cs);
 					}
-					if (isVisual && __instance.imageFilenameUsed)
-					{
-						bool hasImg = !string.IsNullOrEmpty(__instance.targetImageFilename);
-						var sprites = scrDecorationManager.instance.imageHolder.customSprites;
-						var cs = hasImg ? sprites[__instance.targetImageFilename] : null;
-						((scrVisualDecoration)dec).SetSprite(cs?.sprite);
-					}
-					// Masking 属性 (仅 scrVisualDecoration)
 					if (isVisual)
 					{
 						var visDec = (scrVisualDecoration)dec;
+						if (__instance.imageFilenameUsed)
+						{
+							var sprites = scrDecorationManager.instance.imageHolder.customSprites;
+							TextureManager.CustomSprite? cs = null;
+							if (!string.IsNullOrEmpty(__instance.targetImageFilename))
+								sprites.TryGetValue(__instance.targetImageFilename, out cs);
+							visDec.SetSprite(cs);
+						}
+						if (__instance.originalSizeUsed)
+							visDec.SetTextureScaleMultiplier(__instance.targetOriginalSize);
+						if (_cropPivotUsedRef != null && _cropPivotTargetRef != null && _decCropPivotRef != null && _cropPivotUsedRef(__instance))
+						{
+							_decCropPivotRef(visDec) = _cropPivotTargetRef(__instance) / 100f;
+							visDec.SetPosition(visDec.pivotPosVec, visDec.pivotOffsetVec);
+						}
+						if (__instance.smoothingUsed)
+						{
+							visDec.smoothing = __instance.targetSmoothing;
+							visDec.SetSprite((TextureManager.CustomSprite?)null, true);
+						}
+						// Masking 属性 (仅 scrVisualDecoration)
 						if (__instance.maskingTypeUsed)
 							visDec.SetMaskingType(__instance.targetMaskingType);
 						if (__instance.maskingTargetUsed)
@@ -335,6 +372,10 @@ namespace Iridium.Patches
 			[HarmonyPostfix]
 			public static void Postfix()
 			{
+				var ctrl = ADOBase.controller;
+				var cond = ADOBase.conductor;
+				if (ctrl != null && ctrl.paused) return;
+				if (cond != null && !cond.hasSongStarted) return;
 				if (Main.Settings.optimizer.enableCustomEasingEngine || CustomEasingEngine.ActiveCount > 0)
 					CustomEasingEngine.Update(Time.deltaTime);
 			}

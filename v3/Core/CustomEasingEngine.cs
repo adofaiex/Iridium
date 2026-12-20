@@ -629,6 +629,12 @@ namespace Iridium.Core
             }
         }
 
+        /// <summary>仅解除 owner → tween 映射，不影响 _active/_byKey 中仍在运行的 tween（供复用的虚拟事件宿主调用）。</summary>
+        public static void DetachOwner(object owner)
+        {
+            if (owner != null) _byOwner.Remove(owner);
+        }
+
         /// <summary>清空所有活跃 tweens（不触发终态）。</summary>
         public static void ClearAll()
         {
