@@ -119,6 +119,9 @@ namespace Iridium.Patches.Optimizer
 		private static readonly HashSet<scrFloor> _litFloors = new();
 		private static readonly Dictionary<scrFloor, int> _origSortingOrder = new();
 		private static readonly int FlashColorPropId = Shader.PropertyToID("_FlashColor");
+		private static readonly int AlphaPropId = Shader.PropertyToID("_Alpha");
+		private static readonly AccessTools.FieldRef<scrFloor, float>? _floorOpacityLastFrameRef =
+			SafeFieldRef<scrFloor, float>("opacityLastFrame");
 		private static readonly int FlashPropId = Shader.PropertyToID("_Flash");
 
 		private static readonly List<ffxPlusBase> _cachedRealEffects = new();
@@ -275,6 +278,13 @@ namespace Iridium.Patches.Optimizer
 			|| icon == FloorIcon.OneVfx
 			|| icon == FloorIcon.SameSpeed
 			|| icon == FloorIcon.Checkpoint;
+
+		private static bool IsExitResetFloorIcon(FloorIcon icon) =>
+			IsPauseSensitiveFloorIcon(icon)
+			|| icon == FloorIcon.AnimatedRabbit
+			|| icon == FloorIcon.AnimatedSnail
+			|| icon == FloorIcon.AnimatedDoubleRabbit
+			|| icon == FloorIcon.AnimatedDoubleSnail;
 
 		private static bool IsActive =>
 			Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.optimizeEditorPlayTransition;
@@ -2492,6 +2502,8 @@ namespace Iridium.Patches.Optimizer
 				cam.transform.localPosition = cam.transform.position;
 				cam.transform.rotation = Quaternion.identity;
 				__instance.camParent.transform.position = Vector3.zero;
+				__instance.camParent.transform.rotation = Quaternion.identity;
+				__instance.camParent.transform.localScale = Vector3.one;
 				cam.followMode = true;
 				cam.zoomSize = 1f;
 				cam.shake = Vector3.zero;
@@ -2508,7 +2520,6 @@ namespace Iridium.Patches.Optimizer
 				__instance.SetStartingBG();
 				if (__instance.videoBG != null && __instance.videoBG.isPlaying)
 					__instance.videoBG.Stop();
-				__instance.ResetPlanetsPosition();
 				if (ADOBase.isLevelEditor && !scrController.instance.paused)
 					ADOBase.controller.TogglePauseGame();
 
@@ -2538,6 +2549,13 @@ namespace Iridium.Patches.Optimizer
 				if (Main.Settings.optimizer.enableCustomEasingEngine)
 					CustomEasingEngine.KillAll();
 
+				cam.transform.rotation = Quaternion.identity;
+				cam.zoomSize = 1f;
+				cam.shake = Vector3.zero;
+				__instance.camParent.transform.position = Vector3.zero;
+				__instance.camParent.transform.rotation = Quaternion.identity;
+				__instance.camParent.transform.localScale = Vector3.one;
+
 				cam.flashPlusRendererBg.material.color = Color.clear;
 				cam.flashPlusRendererFg.material.color = Color.clear;
 				scrVfxPlus.instance.Reset();
@@ -2555,6 +2573,14 @@ namespace Iridium.Patches.Optimizer
 					if (floor.opacityVal < 0.1f)
 						floor.opacity = 0.1f;
 					floor.SetIconColor(Color.white);
+					var fr = floor.floorRenderer;
+					var mat = fr != null ? fr.material : null;
+					if (mat != null && mat.HasProperty(AlphaPropId))
+						mat.SetFloat(AlphaPropId, floor.opacity);
+					if (floor.outlineSprite != null)
+						floor.outlineSprite.color = new Color(1f, 1f, 1f, floor.outline ? floor.opacity : 0f);
+					if (_floorOpacityLastFrameRef != null)
+						_floorOpacityLastFrameRef(floor) = -1f;
 				}
 				foreach (var kv in _origSortingOrder)
 				{
@@ -2603,15 +2629,21 @@ namespace Iridium.Patches.Optimizer
 				var allFloors = ADOBase.lm != null ? ADOBase.lm.listFloors : null;
 				if (allFloors != null)
 				{
-					for (int i = 0; i < allFloors.Count; i++)
+					int totalFloors = allFloors.Count;
+					for (int i = 0; i < totalFloors; i++)
 					{
 						var floor = allFloors[i];
 						if (floor == null) continue;
-						if (IsPauseSensitiveFloorIcon(floor.floorIcon))
+						int expectedOrder = (100 + (totalFloors - i)) * 5;
+						if (floor.floorRenderer != null && floor.floorRenderer.sortingOrder != expectedOrder)
+							floor.SetSortingOrder(expectedOrder);
+						if (IsExitResetFloorIcon(floor.floorIcon))
 							floor.UpdateIconSprite();
 						ResetFloorRuntimeMaterialState(floor);
 					}
 				}
+
+				__instance.ResetPlanetsPosition();
 
 				ResetRealEffectsTriggered();
 				_virtualCursor = 0;
@@ -3114,7 +3146,7 @@ namespace Iridium.Patches.Optimizer
 			public static void Prefix(scrFloor __instance)
 			{
 				if (__instance == null) return;
-				if (!IsActive || !ADOBase.isLevelEditor || _inFastEnterPlay || _inFastExitPlay) return;
+				if (!IsActive || !ADOBase.isLevelEditor || _inFastExitPlay) return;
 				if (scrController.instance == null || scrController.instance.paused) return;
 				if (__instance.floorRenderer != null && !_origSortingOrder.ContainsKey(__instance))
 					_origSortingOrder[__instance] = __instance.floorRenderer.sortingOrder;

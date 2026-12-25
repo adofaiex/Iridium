@@ -98,6 +98,64 @@ namespace Iridium.Patches.Compatibility
 			FakeInfos.Clear();
 		}
 
+		private static void StripFakeEventsFrom(Dictionary<string, LevelEventInfo>? map)
+		{
+			if (map == null || map.Count == 0) return;
+			List<string>? toRemove = null;
+			foreach (var kv in map)
+			{
+				var info = kv.Value;
+				if (FakeEventNames.Contains(kv.Key) || info == null || info.type == LevelEventType.None || IsFakeInfo(info))
+				{
+					toRemove ??= new List<string>();
+					toRemove.Add(kv.Key);
+				}
+			}
+			if (toRemove == null) return;
+			for (int i = 0; i < toRemove.Count; i++)
+				map.Remove(toRemove[i]);
+		}
+
+		/// <summary>Re-entering the editor from scnLevelSelect must not see stale fake events (e.g. KeyLimiter) in GCS.levelEventsInfo.</summary>
+		[HarmonyPatch(typeof(scnEditor), nameof(scnEditor.LoadEditorProperties))]
+		[IriPatch(Path = "compatibility/customEvents", Pre = typeof(CompatibilitySettings), Condition = "ignoreRequiredMods")]
+		public static class ClearFakeEventsOnLoadEditorPropertiesPatch
+		{
+			[HarmonyPrefix]
+			public static void Prefix()
+			{
+				try
+				{
+					ClearFakeEvents();
+					StripFakeEventsFrom(GCS.levelEventsInfo);
+				}
+				catch (Exception e)
+				{
+					Main.Logger?.Log($"[CustomEvents] LoadEditorProperties cleanup error: {e.Message}");
+				}
+			}
+		}
+
+		/// <summary>Guards InspectorPanel.Init against any LevelEventType.None fake entries that would crash InspectorTab.Init.</summary>
+		[HarmonyPatch(typeof(InspectorPanel), nameof(InspectorPanel.Init))]
+		[IriPatch(Path = "compatibility/customEvents", Pre = typeof(CompatibilitySettings), Condition = "ignoreRequiredMods")]
+		public static class StripFakeEventsOnInspectorInitPatch
+		{
+			[HarmonyPrefix]
+			public static void Prefix(Dictionary<string, LevelEventInfo> levelEventsInfo)
+			{
+				try
+				{
+					StripFakeEventsFrom(levelEventsInfo);
+					StripFakeEventsFrom(GCS.levelEventsInfo);
+				}
+				catch (Exception e)
+				{
+					Main.Logger?.Log($"[CustomEvents] InspectorPanel.Init cleanup error: {e.Message}");
+				}
+			}
+		}
+
 		private static void ScanAndRegister(Dictionary<string, object> dict)
 		{
 			if (dict == null || GCS.levelEventsInfo == null) return;

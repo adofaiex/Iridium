@@ -479,7 +479,7 @@ namespace Iridium.Patches
                     if (!RDFile.Exists(filePath))
                         return true;
 
-                    if (!Main.Settings.optimizer.enableOptimizer)
+                    if (!Main.Settings.optimizer.enableOptimizer || Main.Settings.optimizer.dontCompress)
                         return true;
 
                     double scaleFactor = Main.Settings.optimizer.divideBy;
@@ -668,6 +668,7 @@ namespace Iridium.Patches
 
             public static void Postfix(ref Texture2D? __result)
             {
+                if (!Main.Settings.optimizer.enableOptimizer || Main.Settings.optimizer.dontCompress) return;
                 if (__result == null || GCS.internalLevelName != null) return;
                 if (__result.width <= 32 || __result.height <= 32) return;
                 // if (!Main.IsMainThread) return; // Allow background thread optimization

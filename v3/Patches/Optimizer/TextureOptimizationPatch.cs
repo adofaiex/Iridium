@@ -404,7 +404,7 @@ namespace Iridium.Patches.Optimizer
 				if (GCS.internalLevelName != null || ADOBase.isBundleLevel)
 					return true;
 
-				if (!Main.Settings.optimizer.enableOptimizer)
+				if (!Main.Settings.optimizer.enableOptimizer || Main.Settings.optimizer.dontCompress)
 					return true;
 
 				double scaleFactor = Main.Settings.optimizer.divideBy;
@@ -663,6 +663,8 @@ namespace Iridium.Patches.Optimizer
 
 		public static void Postfix(ref Texture2D? __result, string filePath)
 		{
+			if (!Main.Settings.optimizer.enableOptimizer || Main.Settings.optimizer.dontCompress)
+				return;
 			bool hybridGpuLane = OptimizerShared.ConsumeHybridGpuPath(filePath);
 			if (__result == null) return;
 			if (__result.width <= 32 || __result.height <= 32) return;

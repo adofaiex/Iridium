@@ -175,6 +175,7 @@ namespace Iridium
             {
                 optimizer.dontCompress = v;
                 OptimizerPatches.ResetTextureOptimizationState();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
             }, "CompressImage"));
 
             image.Add(Separator());

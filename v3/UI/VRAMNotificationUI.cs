@@ -27,6 +27,8 @@ namespace Iridium.UI
         private float _timer = 0f;
         private float _showStartTime = 0f;
         private bool _isPersistent = false;
+        private bool _hasStopButton = false;
+        private string? _pendingToast = null;
         private const float FadeDuration = 0.5f;
         private const float DisplayDuration = 2.5f;
         // Minimum fully-visible time after ShowPersistent, so fast loads still show progress.
@@ -35,15 +37,22 @@ namespace Iridium.UI
         public static void Show(string message)
         {
             EnsureInstance();
+            // Never overwrite an active persistent loading progress notification or its Stop button.
+            if (_instance!._isPersistent)
+            {
+                _instance._pendingToast = message;
+                return;
+            }
             // Drop a pending delayed-complete so it can't override this Show's timer.
             if (_instance._completeDelayCoroutine != null)
             {
                 _instance.StopCoroutine(_instance._completeDelayCoroutine);
                 _instance._completeDelayCoroutine = null;
             }
-            _instance!._isPersistent = false;
-            _instance!._timer = FadeDuration + DisplayDuration + FadeDuration;
-            _instance!._SetContent(message, iconType: "success", showStop: false);
+            _instance._isPersistent = false;
+            _instance._hasStopButton = false;
+            _instance._timer = FadeDuration + DisplayDuration + FadeDuration;
+            _instance._SetContent(message, iconType: "success", showStop: false);
         }
 
         public static void ShowPersistent(string message)
@@ -55,10 +64,12 @@ namespace Iridium.UI
                 _instance.StopCoroutine(_instance._completeDelayCoroutine);
                 _instance._completeDelayCoroutine = null;
             }
-            _instance!._isPersistent = true;
-            _instance!._timer = float.MaxValue;
-            _instance!._showStartTime = Time.realtimeSinceStartup;
-            _instance!._SetContent(message, iconType: "information", showStop: true);
+            _instance._pendingToast = null;
+            _instance._isPersistent = true;
+            _instance._hasStopButton = true;
+            _instance._timer = float.MaxValue;
+            _instance._showStartTime = Time.realtimeSinceStartup;
+            _instance._SetContent(message, iconType: "information", showStop: true);
         }
 
         public static void UpdateProgress(string message)
@@ -67,6 +78,13 @@ namespace Iridium.UI
             _instance._message = message;
             _instance._isPersistent = true;
             _instance._timer = float.MaxValue;
+            // Guarantee the Stop button and full opacity stay intact even if another caller altered the tree.
+            if (!_instance._hasStopButton || _instance._fadeCoroutine != null || _instance._canvasGroup.alpha < 0.99f)
+            {
+                _instance._hasStopButton = true;
+                _instance._SetContent(message, iconType: "information", showStop: true);
+                return;
+            }
             // The cached Text is invalidated by an external _SetContent/Rebuild and by child
             // reordering between rebuilds, so resolve it fresh each update (one GetChild + Find).
             _instance._SetMessageText(message);
@@ -98,9 +116,22 @@ namespace Iridium.UI
                     return;
                 }
             }
-            _instance._isPersistent = false;
-            _instance._timer = FadeDuration + DisplayDuration + FadeDuration;
-            _instance._StartFadeOut();
+            _instance._FinishPersistent();
+        }
+
+        private void _FinishPersistent()
+        {
+            _isPersistent = false;
+            _hasStopButton = false;
+            if (!string.IsNullOrEmpty(_pendingToast))
+            {
+                string toast = _pendingToast!;
+                _pendingToast = null;
+                Show(toast);
+                return;
+            }
+            _timer = FadeDuration + DisplayDuration + FadeDuration;
+            _StartFadeOut();
         }
 
         private IEnumerator _CompleteAfterDelay(float delay)
@@ -108,9 +139,7 @@ namespace Iridium.UI
             yield return new WaitForSecondsRealtime(delay);
             _completeDelayCoroutine = null;
             if (_instance == null) yield break;
-            _isPersistent = false;
-            _timer = FadeDuration + DisplayDuration + FadeDuration;
-            _StartFadeOut();
+            _FinishPersistent();
         }
 
         public static void RunCoroutine(IEnumerator routine)
@@ -173,6 +202,7 @@ namespace Iridium.UI
             _renderer.RegisterHandler("OnStop", (obj) =>
             {
                 LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch.Cancel();
+                Iridium.Patches.Optimizer.FastChartLoadingPatch.Cancel();
             });
         }
 
@@ -215,7 +245,7 @@ namespace Iridium.UI
             wrapper.anchorMax = new Vector2(0, 1);
             wrapper.pivot = new Vector2(0, 1);
             wrapper.anchoredPosition = new Vector2(20, -20);
-            wrapper.sizeDelta = new Vector2(400, 50);
+            wrapper.sizeDelta = new Vector2(460, 50);
 
             // Strip the HBox's ContentSizeFitter and LayoutElement: either one drives its
             // RectTransform from preferred sizes, making it far taller than the 50px
@@ -248,13 +278,17 @@ namespace Iridium.UI
                 if (img != null) img.raycastTarget = false;
 
                 // BuildButton already sets these, but a silent flip here means dead clicks.
-                var btn = hbox.Find("Button");
-                if (btn != null)
+                var btnComp = hbox.GetComponentInChildren<Button>(true);
+                if (btnComp != null)
                 {
-                    var btnComp = btn.GetComponent<Button>();
-                    if (btnComp != null) btnComp.enabled = true;
-                    var btnImg = btn.GetComponent<Image>();
+                    btnComp.enabled = true;
+                    btnComp.interactable = true;
+                    var btnImg = btnComp.GetComponent<Image>();
                     if (btnImg != null) btnImg.raycastTarget = true;
+                    var btnLe = btnComp.GetComponent<LayoutElement>() ?? btnComp.gameObject.AddComponent<LayoutElement>();
+                    btnLe.minWidth = 80f;
+                    btnLe.preferredWidth = 80f;
+                    btnLe.flexibleWidth = 0f;
                 }
             }
 
@@ -312,6 +346,8 @@ namespace Iridium.UI
             // when loading finishes in under FadeDuration.
             if (_fadeCoroutine != null) StopCoroutine(_fadeCoroutine);
             _canvasGroup.alpha = 1f;
+            _canvasGroup.blocksRaycasts = true;
+            _canvasGroup.interactable = true;
             _fadeCoroutine = null;
         }
 
@@ -320,6 +356,8 @@ namespace Iridium.UI
             if (_fadeCoroutine != null) StopCoroutine(_fadeCoroutine);
             if (_canvasGroup.alpha <= 0.001f)
             {
+                _canvasGroup.blocksRaycasts = false;
+                _canvasGroup.interactable = false;
                 _fadeCoroutine = null;
                 return;
             }
@@ -336,6 +374,11 @@ namespace Iridium.UI
                 yield return null;
             }
             _canvasGroup.alpha = to;
+            if (to <= 0.001f)
+            {
+                _canvasGroup.blocksRaycasts = false;
+                _canvasGroup.interactable = false;
+            }
             _fadeCoroutine = null;
         }
 

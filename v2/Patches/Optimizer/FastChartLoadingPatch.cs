@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ADOFAI;
 using HarmonyLib;
+using Iridium.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -30,12 +31,15 @@ namespace Iridium.Patches.Optimizer
 		private const int MaxPrefetchConcurrency = 8;
 		private const int MaxPrefetchInFlight = 24;
 		private const float DecoTimeBudgetSeconds = 0.012f;
+		private const float ProgressUpdateIntervalSeconds = 0.05f;
 		private const int MaxDecosPerFrame = 2000;
+		private const float MaxPrefetchWaitSeconds = 2.5f;
 
 		private static bool _inFastChartLoad;
 		private static bool _shouldFastLoadDecorations;
 		private static bool _isCoroutineRunning;
 		private static bool _cancelled;
+		private static int _loadGeneration;
 		private static bool _inCreateDecoration;
 		private static int _createDecoUpdateHitboxSeen;
 		private static int _prefetchedHits;
@@ -47,6 +51,8 @@ namespace Iridium.Patches.Optimizer
 		private static readonly ConcurrentDictionary<string, byte[]> _prefetchedRawByPath =
 			new(StringComparer.OrdinalIgnoreCase);
 		private static readonly ConcurrentDictionary<string, byte> _pendingPrefetch =
+			new(StringComparer.OrdinalIgnoreCase);
+		private static readonly ConcurrentDictionary<string, byte> _consumedOrAbandoned =
 			new(StringComparer.OrdinalIgnoreCase);
 		private static SemaphoreSlim? _prefetchWindow;
 		private static CancellationTokenSource? _prefetchCts;
@@ -366,33 +372,65 @@ namespace Iridium.Patches.Optimizer
 
 		#region Prefetch & Lifecycle
 
+		private static string NormalizePath(string path) => path.Replace('/', '\\');
+
+		private static bool IsLoadCancelled(int loadGen) => _cancelled || loadGen != _loadGeneration;
+
+		private static void SafeReleasePrefetchSlot(SemaphoreSlim? window)
+		{
+			try { window?.Release(); } catch { }
+		}
+
+		private static void ReleaseUnusedPrefetch(string? normalizedPath)
+		{
+			if (string.IsNullOrEmpty(normalizedPath))
+				return;
+			var win = _prefetchWindow;
+			_consumedOrAbandoned[normalizedPath!] = 0;
+			_pendingPrefetch.TryRemove(normalizedPath!, out _);
+			if (_prefetchedRawByPath.TryRemove(normalizedPath!, out _))
+				SafeReleasePrefetchSlot(win);
+		}
+
 		private static void CancelAndClearPrefetch()
 		{
 			try { _prefetchCts?.Cancel(); } catch { }
 			_prefetchCts?.Dispose();
 			_prefetchCts = null;
 
-			var win = _prefetchWindow;
 			_prefetchWindow = null;
 			_prefetchedRawByPath.Clear();
 			_pendingPrefetch.Clear();
-			win?.Dispose();
+			_consumedOrAbandoned.Clear();
 		}
 
-		private static void CleanupLoadState()
+		private static void CleanupLoadState(int expectedGen = -1)
 		{
+			if (expectedGen != -1 && expectedGen != _loadGeneration)
+				return;
 			_inFastChartLoad = false;
 			_isCoroutineRunning = false;
-			_cancelled = false;
 			_inCreateDecoration = false;
 			_createDecoUpdateHitboxSeen = 0;
 			_verifiedSpritesThisLoad.Clear();
 			RestoreScreenSpaceRaycasters();
 			CancelAndClearPrefetch();
+			VRAMNotificationUI.Complete();
+		}
+
+		internal static void Cancel()
+		{
+			if (!_isCoroutineRunning && !_inFastChartLoad)
+				return;
+			Main.Logger?.Log("[FastLoad] Cancelled by user");
+			_loadGeneration++;
+			_cancelled = true;
+			CleanupLoadState();
 		}
 
 		internal static void OnSettingDisabled()
 		{
+			_loadGeneration++;
 			_cancelled = true;
 			_shouldFastLoadDecorations = false;
 			CleanupLoadState();
@@ -430,6 +468,7 @@ namespace Iridium.Patches.Optimizer
 			if (targets.Count == 0) return;
 
 			_pendingPrefetch.Clear();
+			_consumedOrAbandoned.Clear();
 			for (int i = 0; i < targets.Count; i++)
 				_pendingPrefetch[targets[i].path] = 0;
 
@@ -446,7 +485,7 @@ namespace Iridium.Patches.Optimizer
 					while (!ct.IsCancellationRequested)
 					{
 						bool acquired = false;
-						string? path = null;
+						string? normPath = null;
 						try
 						{
 							// Strict FIFO deadlock-free ordering: acquire slot BEFORE claiming index.
@@ -457,13 +496,22 @@ namespace Iridium.Patches.Optimizer
 							if (i >= targets.Count)
 								break;
 
-							path = targets[i].path;
-							if (ct.IsCancellationRequested || !File.Exists(path))
+							normPath = targets[i].path;
+							if (ct.IsCancellationRequested || _consumedOrAbandoned.ContainsKey(normPath) || !File.Exists(normPath))
 								continue;
 
-							byte[] raw = File.ReadAllBytes(path);
-							if (raw != null && raw.Length > 0 && _prefetchedRawByPath.TryAdd(path, raw))
-								acquired = false;
+							byte[] raw = File.ReadAllBytes(normPath);
+							if (raw != null && raw.Length > 0 && !_consumedOrAbandoned.ContainsKey(normPath) && _prefetchedRawByPath.TryAdd(normPath, raw))
+							{
+								if (_consumedOrAbandoned.ContainsKey(normPath) && _prefetchedRawByPath.TryRemove(normPath, out _))
+								{
+									// Main thread already abandoned/finished this path concurrently; keep acquired = true so finally releases the slot.
+								}
+								else
+								{
+									acquired = false;
+								}
+							}
 						}
 						catch (OperationCanceledException)
 						{
@@ -472,12 +520,10 @@ namespace Iridium.Patches.Optimizer
 						catch { }
 						finally
 						{
-							if (path != null)
-								_pendingPrefetch.TryRemove(path, out _);
+							if (normPath != null)
+								_pendingPrefetch.TryRemove(normPath, out _);
 							if (acquired)
-							{
-								try { window.Release(); } catch { }
-							}
+								SafeReleasePrefetchSlot(window);
 						}
 					}
 				}, ct);
@@ -492,8 +538,8 @@ namespace Iridium.Patches.Optimizer
 				return false;
 			if (instance.imgHolder?.customSprites != null && instance.imgHolder.customSprites.ContainsKey(img!))
 				return false;
-			string path = Path.Combine(levelDir, img!);
-			return _pendingPrefetch.ContainsKey(path);
+			string normPath = NormalizePath(Path.Combine(levelDir, img!));
+			return _pendingPrefetch.ContainsKey(normPath);
 		}
 
 		#endregion
@@ -718,15 +764,17 @@ namespace Iridium.Patches.Optimizer
 		public static class RDFilePrefetchReadPatch
 		{
 			[HarmonyPrefix]
-			public static bool Prefix(string path, out LoadResult status, ref byte[]? __result)
+			public static bool Prefix(string path, out LoadResult loadResult, ref byte[]? __result)
 			{
-				status = LoadResult.Error;
+				loadResult = LoadResult.Error;
 				if (!_inFastChartLoad || string.IsNullOrEmpty(path)) return true;
-				if (_prefetchedRawByPath.TryRemove(path, out var raw) && raw != null)
+				string normPath = NormalizePath(path);
+				if (_prefetchedRawByPath.TryRemove(normPath, out var raw) && raw != null)
 				{
-					_prefetchWindow?.Release();
+					_consumedOrAbandoned[normPath] = 0;
+					SafeReleasePrefetchSlot(_prefetchWindow);
 					Interlocked.Increment(ref _prefetchedHits);
-					status = LoadResult.Successful;
+					loadResult = LoadResult.Successful;
 					__result = raw;
 					return false;
 				}
@@ -795,13 +843,14 @@ namespace Iridium.Patches.Optimizer
 				for (int i = 0; i < activeDecos.Count; i++)
 				{
 					var dec = activeDecos[i];
-					if (dec.data != null && dec.data.TryGetValue("decorationImage", out var imgObj) && imgObj is string img
+					if ((dec.eventType == LevelEventType.AddDecoration || dec.eventType == LevelEventType.AddParticle)
+						&& dec.data != null && dec.data.TryGetValue("decorationImage", out var imgObj) && imgObj is string img
 						&& !string.IsNullOrEmpty(img)
 						&& !img.StartsWith("prefab:", StringComparison.OrdinalIgnoreCase)
 						&& seen.Add(img)
 						&& (existingSprites == null || !existingSprites.ContainsKey(img)))
 					{
-						uniqueImages.Add((img, Path.Combine(levelDir, img)));
+						uniqueImages.Add((img, NormalizePath(Path.Combine(levelDir, img))));
 					}
 				}
 
@@ -820,13 +869,14 @@ namespace Iridium.Patches.Optimizer
 							&& seen.Add(img)
 							&& (existingSprites == null || !existingSprites.ContainsKey(img)))
 						{
-							var pair = (img, Path.Combine(levelDir, img));
+							var pair = (img, NormalizePath(Path.Combine(levelDir, img)));
 							uniqueImages.Add(pair);
 							moveDecImages.Add(pair);
 						}
 					}
 				}
 
+				int loadGen = ++_loadGeneration;
 				_inFastChartLoad = true;
 				_isCoroutineRunning = true;
 				_cancelled = false;
@@ -834,12 +884,13 @@ namespace Iridium.Patches.Optimizer
 				_verifiedSpritesThisLoad.Clear();
 				_prefetchedRawByPath.Clear();
 				_pendingPrefetch.Clear();
+				_consumedOrAbandoned.Clear();
 
 				_prefetchCts = new CancellationTokenSource();
 				StartPrefetchProducer(uniqueImages, _prefetchCts.Token);
 				BlockScreenSpaceRaycasters();
 
-				__instance.StartCoroutine(FastLoadCoroutine(__instance, levelDir, activeDecos, moveDecImages, uniqueImages.Count));
+				__instance.StartCoroutine(FastLoadCoroutine(__instance, levelDir, activeDecos, moveDecImages, uniqueImages.Count, loadGen));
 				return false;
 			}
 
@@ -848,40 +899,66 @@ namespace Iridium.Patches.Optimizer
 				string levelDir,
 				List<LevelEvent> activeDecos,
 				List<(string key, string path)> moveDecImages,
-				int uniqueImageCount)
+				int uniqueImageCount,
+				int loadGen)
 			{
 				var sw = Stopwatch.StartNew();
 				int total = activeDecos.Count;
+				float lastProgressTime = 0f;
 
 				if (instance == null || instance.decManager == null)
 				{
-					CleanupLoadState();
+					CleanupLoadState(loadGen);
 					yield break;
 				}
 
 				instance.decManager.ClearDecorations();
+				VRAMNotificationUI.ShowPersistent(Localization.Get("LoadingDecorationsProgress", 0, total));
 				Main.Logger?.Log($"[FastLoad] Starting fast load: {total} decorations, {uniqueImageCount} unique uncached images");
 
 				int idx = 0;
-				while (idx < total && !_cancelled)
+				int waitingIdx = -1;
+				float waitStartTime = 0f;
+				while (idx < total && !IsLoadCancelled(loadGen))
 				{
 					if (instance == null || instance.decManager == null)
 					{
-						CleanupLoadState();
+						CleanupLoadState(loadGen);
 						yield break;
 					}
 
 					float frameStart = Time.realtimeSinceStartup;
 					int end = Math.Min(total, idx + MaxDecosPerFrame);
-					while (idx < end && !_cancelled)
+					while (idx < end && !IsLoadCancelled(loadGen))
 					{
 						var nextEv = activeDecos[idx];
-						if (nextEv.data != null && nextEv.data.TryGetValue("decorationImage", out var imgObj) && imgObj is string img
-							&& IsImageWaitingForPrefetch(instance, levelDir, img))
+						string? imgKey = null;
+						bool hasImageEv = (nextEv.eventType == LevelEventType.AddDecoration || nextEv.eventType == LevelEventType.AddParticle)
+							&& nextEv.data != null
+							&& nextEv.data.TryGetValue("decorationImage", out var imgObj)
+							&& imgObj is string s
+							&& !string.IsNullOrEmpty(s)
+							&& !s.StartsWith("prefab:", StringComparison.OrdinalIgnoreCase)
+							&& (imgKey = s) != null;
+
+						string? imgNormPath = hasImageEv ? NormalizePath(Path.Combine(levelDir, imgKey!)) : null;
+
+						if (hasImageEv && IsImageWaitingForPrefetch(instance, levelDir, imgKey))
 						{
-							break;
+							if (waitingIdx != idx)
+							{
+								waitingIdx = idx;
+								waitStartTime = Time.realtimeSinceStartup;
+							}
+							if (Time.realtimeSinceStartup - waitStartTime < MaxPrefetchWaitSeconds)
+								break;
+
+							Main.Logger?.Warning($"[FastLoad] Prefetch wait timed out for '{imgKey}', loading synchronously");
+							if (imgNormPath != null)
+								_pendingPrefetch.TryRemove(imgNormPath, out _);
 						}
 
+						waitingIdx = -1;
 						idx++;
 						try
 						{
@@ -891,34 +968,62 @@ namespace Iridium.Patches.Optimizer
 						{
 							Main.Logger?.Error($"[FastLoad] Failed to create decoration: {ex}");
 						}
+						finally
+						{
+							ReleaseUnusedPrefetch(imgNormPath);
+						}
 						if (Time.realtimeSinceStartup - frameStart > DecoTimeBudgetSeconds)
 							break;
 					}
 
-					if (idx < total && !_cancelled)
+					if (idx < total && !IsLoadCancelled(loadGen))
+					{
+						float now = Time.realtimeSinceStartup;
+						if (now - lastProgressTime >= ProgressUpdateIntervalSeconds)
+						{
+							lastProgressTime = now;
+							VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingDecorationsProgress", idx, total));
+						}
 						yield return null;
+					}
 				}
 
 				long decoMs = sw.ElapsedMilliseconds;
 				int mIdx = 0;
 				int mTotal = moveDecImages.Count;
-				if (!_cancelled && instance != null && instance.imgHolder != null && mTotal > 0)
+				waitingIdx = -1;
+				waitStartTime = 0f;
+				if (!IsLoadCancelled(loadGen) && instance != null && instance.imgHolder != null && mTotal > 0)
 				{
-					while (mIdx < mTotal && !_cancelled)
+					VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingMoveDecImagesProgress", 0, mTotal));
+					lastProgressTime = Time.realtimeSinceStartup;
+					while (mIdx < mTotal && !IsLoadCancelled(loadGen))
 					{
 						if (instance == null || instance.imgHolder == null)
 						{
-							CleanupLoadState();
+							CleanupLoadState(loadGen);
 							yield break;
 						}
 
 						float frameStart = Time.realtimeSinceStartup;
-						while (mIdx < mTotal && !_cancelled)
+						while (mIdx < mTotal && !IsLoadCancelled(loadGen))
 						{
 							var (key, path) = moveDecImages[mIdx];
 							if (IsImageWaitingForPrefetch(instance, levelDir, key))
-								break;
+							{
+								if (waitingIdx != mIdx)
+								{
+									waitingIdx = mIdx;
+									waitStartTime = Time.realtimeSinceStartup;
+								}
+								if (Time.realtimeSinceStartup - waitStartTime < MaxPrefetchWaitSeconds)
+									break;
 
+								Main.Logger?.Warning($"[FastLoad] Prefetch wait timed out for '{key}', loading synchronously");
+								_pendingPrefetch.TryRemove(path, out _);
+							}
+
+							waitingIdx = -1;
 							mIdx++;
 							try
 							{
@@ -928,18 +1033,32 @@ namespace Iridium.Patches.Optimizer
 							{
 								Main.Logger?.Error($"[FastLoad] Failed to load MoveDecoration image {key}: {ex.Message}");
 							}
+							finally
+							{
+								ReleaseUnusedPrefetch(path);
+							}
 							if (Time.realtimeSinceStartup - frameStart > DecoTimeBudgetSeconds)
 								break;
 						}
 
-						if (mIdx < mTotal && !_cancelled)
+						if (mIdx < mTotal && !IsLoadCancelled(loadGen))
+						{
+							float now = Time.realtimeSinceStartup;
+							if (now - lastProgressTime >= ProgressUpdateIntervalSeconds)
+							{
+								lastProgressTime = now;
+								VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingMoveDecImagesProgress", mIdx, mTotal));
+							}
 							yield return null;
+						}
 					}
 				}
 
 				sw.Stop();
-				Main.Logger?.Log($"[FastLoad] Completed {idx}/{total} decos ({decoMs}ms) + {mIdx}/{mTotal} moveDecImages ({sw.ElapsedMilliseconds - decoMs}ms) | prefetchedHits={_prefetchedHits}/{uniqueImageCount} | total={sw.ElapsedMilliseconds} ms");
-				CleanupLoadState();
+				bool wasCancelled = IsLoadCancelled(loadGen);
+				Main.Logger?.Log($"[FastLoad] {(wasCancelled ? "Cancelled" : "Completed")} {idx}/{total} decos ({decoMs}ms) + {mIdx}/{mTotal} moveDecImages ({sw.ElapsedMilliseconds - decoMs}ms) | prefetchedHits={_prefetchedHits}/{uniqueImageCount} | total={sw.ElapsedMilliseconds} ms");
+				if (!wasCancelled)
+					CleanupLoadState(loadGen);
 			}
 		}
 
@@ -951,6 +1070,7 @@ namespace Iridium.Patches.Optimizer
 			{
 				if (_isCoroutineRunning || _inFastChartLoad)
 				{
+					_loadGeneration++;
 					_cancelled = true;
 					CleanupLoadState();
 				}

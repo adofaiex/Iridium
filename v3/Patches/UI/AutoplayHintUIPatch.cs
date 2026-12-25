@@ -1,5 +1,4 @@
-using Iridium.Config;
-using System.Reflection;
+using System;
 using ADOFAI;
 using HarmonyLib;
 using Iridium;
@@ -8,44 +7,75 @@ using UnityEngine;
 
 namespace Iridium.Patches.UI
 {
-	[HarmonyPatch(typeof(scnEditor), "Update")]
+	[HarmonyPatch(typeof(scnEditor), "LateUpdate")]
 	[IriPatch(Path = "ui/autoplayHint", AlwaysOn = true)]
 	public static class AutoplayHintUIPatch
 	{
-		private static FieldInfo _controlsTipField;
-
-		[HarmonyPrepare]
-		public static void Prepare()
-		{
-			_controlsTipField = typeof(scnEditor).GetField("controlsTip");
-		}
+		private static string? _cachedTemplate;
+		private static bool _cachedPaused;
+		private static int _cachedKeyCode;
+		private static string? _cachedModLang;
+		private static SystemLanguage _cachedGameLang;
+		private static string? _cachedResult;
 
 		[HarmonyPostfix]
 		public static void Postfix(scnEditor __instance)
 		{
-			if (_controlsTipField == null) return;
-			var controlsTip = _controlsTipField.GetValue(__instance) as UnityEngine.UI.Text;
+			if (__instance == null) return;
+			var controlsTip = __instance.controlsTip;
 			if (controlsTip == null) return;
 			if (!RDC.auto || !__instance.playMode) return;
+
+			string targetText;
 			if (!Main.Settings.ui.showAutoplayHintUI)
 			{
-				controlsTip.text = "";
+				targetText = "";
 			}
 			else if (Main.Settings.ui.customAutoplayHint)
 			{
-				controlsTip.text = string.IsNullOrEmpty(Main.Settings.ui.autoplayHintTemplate)
-					? ""
-					: ProcessAutoplayHintTemplate(Main.Settings.ui.autoplayHintTemplate, __instance.pausedInPlayMode);
+				string template = Main.Settings.ui.autoplayHintTemplate;
+				if (string.IsNullOrEmpty(template))
+				{
+					targetText = "";
+				}
+				else
+				{
+					bool paused = __instance.pausedInPlayMode;
+					int keyCode = Main.Settings.compatibility.editorPauseAllowed && Main.Settings.compatibility.editorPauseEnabled
+						? Main.Settings.compatibility.editorPauseKey
+						: 32;
+					string modLang = Main.Settings.language;
+					var gameLang = RDString.language;
+					if (_cachedResult == null
+						|| _cachedPaused != paused
+						|| _cachedKeyCode != keyCode
+						|| _cachedGameLang != gameLang
+						|| !string.Equals(_cachedTemplate, template, StringComparison.Ordinal)
+						|| !string.Equals(_cachedModLang, modLang, StringComparison.Ordinal))
+					{
+						_cachedTemplate = template;
+						_cachedPaused = paused;
+						_cachedKeyCode = keyCode;
+						_cachedModLang = modLang;
+						_cachedGameLang = gameLang;
+						_cachedResult = ProcessAutoplayHintTemplate(template, paused, keyCode);
+					}
+					targetText = _cachedResult;
+				}
 			}
+			else
+			{
+				return;
+			}
+
+			if (!string.Equals(controlsTip.text, targetText, StringComparison.Ordinal))
+				controlsTip.text = targetText;
 		}
 
-		private static string ProcessAutoplayHintTemplate(string template, bool paused)
+		private static string ProcessAutoplayHintTemplate(string template, bool paused, int keyCode)
 		{
 			var autoplayText = RDString.Get("status.autoplay");
 			var statusText = paused ? RDString.Get("status.paused") : Localization.Get("AutoplayStatusEnabled");
-			var keyCode = Main.Settings.compatibility.editorPauseAllowed && Main.Settings.compatibility.editorPauseEnabled
-				? Main.Settings.compatibility.editorPauseKey
-				: 32;
 			var keyName = GetKeyDisplayName(keyCode);
 			return template
 				.Replace("{autoplay}", autoplayText)

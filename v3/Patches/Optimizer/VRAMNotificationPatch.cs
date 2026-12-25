@@ -11,7 +11,8 @@ namespace Iridium.Patches.Optimizer
 		public static bool isFinished = false;
 		public static void Postfix(bool reloadDecorations)
 		{
-			if (isFinished || !reloadDecorations || Main.Settings.optimizer.dontShowSavedMemory) return;
+			if (isFinished || !reloadDecorations || Main.Settings.optimizer.dontShowSavedMemory || Main.Settings.optimizer.dontCompress) return;
+			if (FastChartLoadingPatch.IsLoading || LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch.IsLoading) return;
 
 			if (OptimizerShared.savedVRAM_MB > 0.1f)
 			{

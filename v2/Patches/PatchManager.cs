@@ -372,6 +372,8 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
             _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ShowTabsForFloorPatch), customEventsCond));
             _definitions.Add(new PatchDef(typeof(CustomEventsPatches.FakeTabSetSelectedPatch), customEventsCond));
             _definitions.Add(new PatchDef(typeof(CustomEventsPatches.FakeTabClickPatch), customEventsCond));
+            _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ClearFakeEventsOnLoadEditorPropertiesPatch), customEventsCond));
+            _definitions.Add(new PatchDef(typeof(CustomEventsPatches.StripFakeEventsOnInspectorInitPatch), customEventsCond));
 
             _definitions.Add(new PatchDef(typeof(HitSoundPatch), () => Main.Settings.hitSound.enableHitSoundPitch));
 

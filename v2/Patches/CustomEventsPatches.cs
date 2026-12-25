@@ -107,6 +107,62 @@ namespace Iridium.Patches
             FakeInfos.Clear();
         }
 
+        private static void StripFakeEventsFrom(Dictionary<string, LevelEventInfo>? map)
+        {
+            if (map == null || map.Count == 0) return;
+            List<string>? toRemove = null;
+            foreach (var kv in map)
+            {
+                var info = kv.Value;
+                if (FakeEventNames.Contains(kv.Key) || info == null || info.type == LevelEventType.None || IsFakeInfo(info))
+                {
+                    toRemove ??= new List<string>();
+                    toRemove.Add(kv.Key);
+                }
+            }
+            if (toRemove == null) return;
+            for (int i = 0; i < toRemove.Count; i++)
+                map.Remove(toRemove[i]);
+        }
+
+        /// <summary>Re-entering the editor from scnLevelSelect must not see stale fake events in GCS.levelEventsInfo.</summary>
+        [HarmonyPatch(typeof(scnEditor), nameof(scnEditor.LoadEditorProperties))]
+        public static class ClearFakeEventsOnLoadEditorPropertiesPatch
+        {
+            [HarmonyPrefix]
+            public static void Prefix()
+            {
+                try
+                {
+                    ClearFakeEvents();
+                    StripFakeEventsFrom(GCS.levelEventsInfo);
+                }
+                catch (Exception e)
+                {
+                    Main.Logger?.Log($"[CustomEvents] LoadEditorProperties cleanup error: {e.Message}");
+                }
+            }
+        }
+
+        /// <summary>Guards InspectorPanel.Init against any LevelEventType.None fake entries that would crash InspectorTab.Init.</summary>
+        [HarmonyPatch(typeof(InspectorPanel), nameof(InspectorPanel.Init))]
+        public static class StripFakeEventsOnInspectorInitPatch
+        {
+            [HarmonyPrefix]
+            public static void Prefix(Dictionary<string, LevelEventInfo> levelEventsInfo)
+            {
+                try
+                {
+                    StripFakeEventsFrom(levelEventsInfo);
+                    StripFakeEventsFrom(GCS.levelEventsInfo);
+                }
+                catch (Exception e)
+                {
+                    Main.Logger?.Log($"[CustomEvents] InspectorPanel.Init cleanup error: {e.Message}");
+                }
+            }
+        }
+
         /// <summary>设置界面切换「v3 谱面兼容 / 忽略第三方Mod」后调用，重挂本类补丁。</summary>
         public static void UpdatePatches()
         {

@@ -557,6 +557,7 @@ namespace Iridium
                 bool value = obj is bool b ? b : false;
                 optimizer.dontCompress = !value;
                 Iridium.Patches.Optimizer.OptimizerShared.ResetTextureOptimizationState();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 Save();
             });
 
