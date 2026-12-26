@@ -89,6 +89,17 @@
         </HBox>
         {isInfoExpanded('FixCoopPauseLock') && <Text text={localize('FixCoopPauseLockInfo')} style="hint" />}
 
+        {settings.compatibility.supportsDecorationPlaceholderTreeFix && <>
+            <Separator />
+            <HBox align="center">
+                <Text text={localize('FixDecorationPlaceholderTree')} style="label" />
+                <Icon type="information" on-click="OnInfoToggle('FixDecorationPlaceholderTree')" />
+                <Fill />
+                <Switch value={settings.compatibility.fixDecorationPlaceholderTree} on-changed="OnFixDecorationPlaceholderTreeToggled" />
+            </HBox>
+            {isInfoExpanded('FixDecorationPlaceholderTree') && <Text text={localize('FixDecorationPlaceholderTreeInfo')} style="hint" />}
+        </>}
+
         <Separator />
         <Text text={localize('LegacyLevelBehavior')} style="subtitle" />
         <Separator />

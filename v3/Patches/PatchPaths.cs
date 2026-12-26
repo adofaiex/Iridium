@@ -39,7 +39,8 @@ namespace Iridium.Patches
 			.WithChild("portal", new PatchNode())
 			.WithChild("coopPause", new PatchNode())
 			.WithChild("editorPlayReset", new PatchNode())
-			.WithChild("turnaround", new PatchNode());
+			.WithChild("turnaround", new PatchNode())
+			.WithChild("decorationPlaceholderTree", new PatchNode());
 
 		public static readonly PatchNode Compatibility = new PatchNode()
 			.WithChild("legacyPause", new PatchNode())

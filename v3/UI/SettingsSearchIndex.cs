@@ -96,6 +96,8 @@ namespace Iridium
 			};
 			foreach (string key in compat)
 				list.Add(new Entry(key, "compatibility"));
+			if (Main.Settings.compatibility.supportsDecorationPlaceholderTreeFix)
+				list.Add(new Entry("FixDecorationPlaceholderTree", "compatibility"));
 
 			// Audio
 			string[] audio = {

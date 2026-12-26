@@ -1517,6 +1517,17 @@ namespace Iridium
                 Save();
             });
 
+            Target.RegisterHandler("OnFixDecorationPlaceholderTreeToggled", (obj) =>
+            {
+                bool value = obj is bool b ? b : false;
+                compatibility.fixDecorationPlaceholderTree = value;
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(DecorationPlaceholderTreeFixPatch.ResetSceneScopePatch));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(DecorationPlaceholderTreeFixPatch.SkipMarkAllUnusedInResetPatch));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(DecorationPlaceholderTreeFixPatch.SkipUnloadUnusedInResetPatch));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(DecorationPlaceholderTreeFixPatch.SetupFallbackRestorePatch));
+                Save();
+            });
+
             Target.RegisterHandler("OnFixJudgeRotationToggled", (obj) =>
             {
                 bool value = obj is bool b ? b : false;

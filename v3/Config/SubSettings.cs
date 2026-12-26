@@ -189,6 +189,7 @@ namespace Iridium.Config
         public bool portalTravelFix = false;
         public bool fixEditorPlayResetMistakes = true;
         public bool fixTurnaroundCondition = true;
+        public bool fixDecorationPlaceholderTree = true;
         public bool editorPauseEnabled = false;
         public bool editorPauseAllowed = true; // Master switch: allow pause in editor auto-play
         public int editorPauseKey = 32; // KeyCode.Space
@@ -198,6 +199,26 @@ namespace Iridium.Config
         public bool ignoreRequiredMods = false;
         public LegacyBehaviorMode legacyFlashMode = LegacyBehaviorMode.Default;
         public LegacyBehaviorMode legacyCamRelativeToMode = LegacyBehaviorMode.Default;
+
+        private static readonly bool _supportsDecorationPlaceholderTreeFix = DetectReleaseAtLeast(148);
+
+        /// <summary>运行中的游戏是否为 3.3.1 (r148) 及以上版本。</summary>
+        public bool supportsDecorationPlaceholderTreeFix => _supportsDecorationPlaceholderTreeFix;
+
+        private static bool DetectReleaseAtLeast(int minRelease)
+        {
+            try
+            {
+                var field = typeof(Releases).GetField("releaseNumber", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (field == null) return false;
+                object? val = field.IsLiteral ? field.GetRawConstantValue() : field.GetValue(null);
+                return val is int releaseNum && releaseNum >= minRelease;
+            }
+            catch
+            {
+                return false;
+            }
+        }
     }
 
     public enum LegacyBehaviorMode
