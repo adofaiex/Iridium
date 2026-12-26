@@ -153,6 +153,7 @@ namespace Iridium
                     else
                     {
                         QualitySettings.shadows = ShadowQuality.All;
+                        OptimizerPatches.TileUpdateOptimizationPatch.RestorePrefabs();
                     }
                     AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 }, "EnableOptimizer")
@@ -289,7 +290,11 @@ namespace Iridium
             rendering.Add(Separator());
             rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.optimizeDecorationShaderCache, v => optimizer.optimizeDecorationShaderCache = v, "OptimizeDecorationShaderCache"));
             rendering.Add(Separator());
-            rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.optimizeTileUpdate, v => optimizer.optimizeTileUpdate = v, "OptimizeTileUpdate"));
+            rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.optimizeTileUpdate, v =>
+            {
+                optimizer.optimizeTileUpdate = v;
+                if (!v) OptimizerPatches.TileUpdateOptimizationPatch.RestorePrefabs();
+            }, "OptimizeTileUpdate"));
             rendering.Add(Separator());
             rendering.Add(Enabled(
                 () => optimizer.enableOptimizer && !optimizer.enableCustomEasingEngine,

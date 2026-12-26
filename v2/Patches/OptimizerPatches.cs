@@ -1109,6 +1109,7 @@ namespace Iridium.Patches
             }
 
             private static readonly Dictionary<MeshRenderer, RendererFlags> _originals = new Dictionary<MeshRenderer, RendererFlags>();
+            private static RendererFlags? _vanilla;
             private static AccessTools.FieldRef<scrLevelMaker, GameObject>? _meshFloorRef;
             private static AccessTools.FieldRef<scrLevelMaker, GameObject>? _spriteFloorRef;
             private static bool _refsInit;
@@ -1122,6 +1123,9 @@ namespace Iridium.Patches
                 }
             }
 
+            // Last among prefixes: LazyFloorNumber may swap meshFloor for a cached stripped template in its own
+            // prefix, and the flags must land on whatever is actually instantiated.
+            [HarmonyPriority(Priority.Last)]
             public static void Prefix(scrLevelMaker __instance)
             {
                 if (__instance == null) return;
@@ -1149,24 +1153,42 @@ namespace Iridium.Patches
                 {
                     if (!_originals.ContainsKey(mr))
                     {
-                        _originals[mr] = new RendererFlags
+                        var current = new RendererFlags
                         {
                             receiveShadows = mr.receiveShadows,
                             lightProbeUsage = mr.lightProbeUsage,
                             reflectionProbeUsage = mr.reflectionProbeUsage,
                         };
+                        // A template cloned from an already-optimized prefab (LazyFloorNumber's stripped floor) carries our
+                        // values, not vanilla ones: reuse the vanilla values recorded from the first prefab instead.
+                        bool alreadyOptimized = !current.receiveShadows && current.lightProbeUsage == UnityEngine.Rendering.LightProbeUsage.Off && current.reflectionProbeUsage == UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                        if (alreadyOptimized && _vanilla.HasValue) current = _vanilla.Value;
+                        else if (!alreadyOptimized && !_vanilla.HasValue) _vanilla = current;
+                        _originals[mr] = current;
                     }
                     if (mr.receiveShadows) mr.receiveShadows = false;
                     if (mr.lightProbeUsage != UnityEngine.Rendering.LightProbeUsage.Off) mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
                     if (mr.reflectionProbeUsage != UnityEngine.Rendering.ReflectionProbeUsage.Off) mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
                 }
-                else if (_originals.TryGetValue(mr, out var orig))
+                else
                 {
-                    mr.receiveShadows = orig.receiveShadows;
-                    mr.lightProbeUsage = orig.lightProbeUsage;
-                    mr.reflectionProbeUsage = orig.reflectionProbeUsage;
-                    _originals.Remove(mr);
+                    // The field may point at another prefab/template than the one(s) changed earlier: restore all of them.
+                    RestorePrefabs();
                 }
+            }
+
+            /// <summary>Put every changed prefab/template back; called when this option or the optimizer master switch is turned off.</summary>
+            public static void RestorePrefabs()
+            {
+                foreach (var kv in _originals)
+                {
+                    var mr = kv.Key;
+                    if (mr == null) continue;
+                    mr.receiveShadows = kv.Value.receiveShadows;
+                    mr.lightProbeUsage = kv.Value.lightProbeUsage;
+                    mr.reflectionProbeUsage = kv.Value.reflectionProbeUsage;
+                }
+                _originals.Clear();
             }
         }
 

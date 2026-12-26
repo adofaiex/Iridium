@@ -29,6 +29,7 @@ namespace Iridium.Patches.Optimizer
 
 		// Original prefab values, so turning the option off restores vanilla for floors spawned afterwards.
 		private static readonly Dictionary<MeshRenderer, RendererFlags> _originals = new();
+		private static RendererFlags? _vanilla;
 
 		private static IEnumerable<MethodBase> TargetMethods()
 		{
@@ -40,7 +41,10 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
+		// Last among prefixes: LazyFloorNumber / ChunkedFloorSpawn may swap meshFloor for a cached stripped
+		// template in their own prefix, and the flags must land on whatever is actually instantiated.
 		[HarmonyPrefix]
+		[HarmonyPriority(Priority.Last)]
 		public static void Prefix(scrLevelMaker __instance)
 		{
 			if (__instance == null) return;
@@ -59,25 +63,31 @@ namespace Iridium.Patches.Optimizer
 			{
 				if (!_originals.ContainsKey(mr))
 				{
-					_originals[mr] = new RendererFlags
+					var current = new RendererFlags
 					{
 						receiveShadows = mr.receiveShadows,
 						lightProbeUsage = mr.lightProbeUsage,
 						reflectionProbeUsage = mr.reflectionProbeUsage,
 					};
+					// A template cloned from an already-optimized prefab (LazyFloorNumber's stripped floor) carries our
+					// values, not vanilla ones: reuse the vanilla values recorded from the first prefab instead.
+					bool alreadyOptimized = !current.receiveShadows && current.lightProbeUsage == LightProbeUsage.Off && current.reflectionProbeUsage == ReflectionProbeUsage.Off;
+					if (alreadyOptimized && _vanilla.HasValue) current = _vanilla.Value;
+					else if (!alreadyOptimized) _vanilla ??= current;
+					_originals[mr] = current;
 				}
 				if (mr.receiveShadows) mr.receiveShadows = false;
 				if (mr.lightProbeUsage != LightProbeUsage.Off) mr.lightProbeUsage = LightProbeUsage.Off;
 				if (mr.reflectionProbeUsage != ReflectionProbeUsage.Off) mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
 			}
-			else if (_originals.TryGetValue(mr, out var orig))
+			else
 			{
-				Restore(mr, orig);
-				_originals.Remove(mr);
+				// The field may point at another prefab/template than the one(s) changed earlier: restore all of them.
+				RestorePrefabs();
 			}
 		}
 
-		/// <summary>Put the prefab flags back; called when the option is switched off, since the patch is removed then and its prefix no longer runs.</summary>
+		/// <summary>Put every changed prefab/template back; called when this option or the optimizer master switch is turned off, since the patch is removed then and its prefix no longer runs.</summary>
 		public static void RestorePrefabs()
 		{
 			foreach (var kv in _originals)
