@@ -1091,19 +1091,104 @@ namespace Iridium.Patches
             }
         }
 
-        [HarmonyPatch(typeof(scrFloor), "Awake")]
+        /// <summary>
+        /// Turns off shadow receiving and light/reflection probes for floor MeshRenderers by writing
+        /// them once on scrLevelMaker's floor prefabs before floors are spawned. The old version wrote
+        /// them in a scrFloor.Awake postfix, which also runs from scrFloor.Reset when
+        /// scrLevelMaker.ResetFloor reuses floors already on screen; with it on, track disappear and
+        /// MoveTrack opacity failed at the start of charts (see the v3 patch of the same name).
+        /// </summary>
+        [HarmonyPatch]
         public static class TileUpdateOptimizationPatch
         {
-            public static void Postfix(scrFloor __instance)
+            private struct RendererFlags
             {
-                if (!Main.Settings.optimizer.optimizeTileUpdate) return;
-                var mr = __instance.GetComponent<MeshRenderer>();
-                if (mr != null)
+                public bool receiveShadows;
+                public UnityEngine.Rendering.LightProbeUsage lightProbeUsage;
+                public UnityEngine.Rendering.ReflectionProbeUsage reflectionProbeUsage;
+            }
+
+            private static readonly Dictionary<MeshRenderer, RendererFlags> _originals = new Dictionary<MeshRenderer, RendererFlags>();
+            private static RendererFlags? _vanilla;
+            private static AccessTools.FieldRef<scrLevelMaker, GameObject>? _meshFloorRef;
+            private static AccessTools.FieldRef<scrLevelMaker, GameObject>? _spriteFloorRef;
+            private static bool _refsInit;
+
+            private static IEnumerable<MethodBase> TargetMethods()
+            {
+                foreach (var name in new[] { "InstantiateFloatFloors", "InstantiateStringFloors", "MakeFreeroamGrid" })
                 {
-                    mr.receiveShadows = false;
-                    mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-                    mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                    var m = AccessTools.Method(typeof(scrLevelMaker), name);
+                    if (m != null) yield return m;
                 }
+            }
+
+            // Last among prefixes: LazyFloorNumber may swap meshFloor for a cached stripped template in its own
+            // prefix, and the flags must land on whatever is actually instantiated.
+            [HarmonyPriority(Priority.Last)]
+            public static void Prefix(scrLevelMaker __instance)
+            {
+                if (__instance == null) return;
+                if (!_refsInit)
+                {
+                    _refsInit = true;
+                    // FieldRef so non-public prefab fields on older game builds still work.
+                    if (AccessTools.Field(typeof(scrLevelMaker), "meshFloor") != null)
+                        _meshFloorRef = AccessTools.FieldRefAccess<scrLevelMaker, GameObject>("meshFloor");
+                    if (AccessTools.Field(typeof(scrLevelMaker), "spriteFloor") != null)
+                        _spriteFloorRef = AccessTools.FieldRefAccess<scrLevelMaker, GameObject>("spriteFloor");
+                }
+                bool enable = Main.Settings.optimizer.optimizeTileUpdate;
+                if (_meshFloorRef != null) ApplyToPrefab(_meshFloorRef(__instance), enable);
+                if (_spriteFloorRef != null) ApplyToPrefab(_spriteFloorRef(__instance), enable);
+            }
+
+            private static void ApplyToPrefab(GameObject? prefab, bool enable)
+            {
+                if (prefab == null) return;
+                var mr = prefab.GetComponent<MeshRenderer>();
+                if (mr == null) return;
+
+                if (enable)
+                {
+                    if (!_originals.ContainsKey(mr))
+                    {
+                        var current = new RendererFlags
+                        {
+                            receiveShadows = mr.receiveShadows,
+                            lightProbeUsage = mr.lightProbeUsage,
+                            reflectionProbeUsage = mr.reflectionProbeUsage,
+                        };
+                        // A template cloned from an already-optimized prefab (LazyFloorNumber's stripped floor) carries our
+                        // values, not vanilla ones: reuse the vanilla values recorded from the first prefab instead.
+                        bool alreadyOptimized = !current.receiveShadows && current.lightProbeUsage == UnityEngine.Rendering.LightProbeUsage.Off && current.reflectionProbeUsage == UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                        if (alreadyOptimized && _vanilla.HasValue) current = _vanilla.Value;
+                        else if (!alreadyOptimized && !_vanilla.HasValue) _vanilla = current;
+                        _originals[mr] = current;
+                    }
+                    if (mr.receiveShadows) mr.receiveShadows = false;
+                    if (mr.lightProbeUsage != UnityEngine.Rendering.LightProbeUsage.Off) mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                    if (mr.reflectionProbeUsage != UnityEngine.Rendering.ReflectionProbeUsage.Off) mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                }
+                else
+                {
+                    // The field may point at another prefab/template than the one(s) changed earlier: restore all of them.
+                    RestorePrefabs();
+                }
+            }
+
+            /// <summary>Put every changed prefab/template back; called when this option or the optimizer master switch is turned off.</summary>
+            public static void RestorePrefabs()
+            {
+                foreach (var kv in _originals)
+                {
+                    var mr = kv.Key;
+                    if (mr == null) continue;
+                    mr.receiveShadows = kv.Value.receiveShadows;
+                    mr.lightProbeUsage = kv.Value.lightProbeUsage;
+                    mr.reflectionProbeUsage = kv.Value.reflectionProbeUsage;
+                }
+                _originals.Clear();
             }
         }
 

@@ -547,6 +547,7 @@ namespace Iridium
                 {
                     QualitySettings.shadows = ShadowQuality.All;
                     Modules.HitchGuard.ShaderWarmup.Reset();
+                    Iridium.Patches.Optimizer.TileUpdateOptimizationPatch.RestorePrefabs();
                     AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 }
                 Save();
@@ -666,6 +667,8 @@ namespace Iridium
             {
                 bool value = obj is bool b ? b : false;
                 optimizer.optimizeTileUpdate = value;
+                if (!value) Iridium.Patches.Optimizer.TileUpdateOptimizationPatch.RestorePrefabs();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 Save();
             });
 
