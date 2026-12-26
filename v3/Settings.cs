@@ -666,6 +666,8 @@ namespace Iridium
             {
                 bool value = obj is bool b ? b : false;
                 optimizer.optimizeTileUpdate = value;
+                if (!value) Iridium.Patches.Optimizer.TileUpdateOptimizationPatch.RestorePrefabs();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 Save();
             });
 
