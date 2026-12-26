@@ -101,6 +101,8 @@ namespace Iridium.Config
         public bool enableTrackAnimationTimeline = false;
         // 极速谱面加载：并行事件解码、O(1) 纹理装饰物字典、并行预取/缩放图片、跳过加载期 UnloadUnusedAssets
         public bool enableFastChartLoading = false;
+        // 自定义播放引擎（实验性，Rust timeline_kernel + C# 回退，v2/v3 共享；禁止在运行谱面/编辑器试玩时热切换）
+        public bool enableCustomPlaybackEngine = false;
         // 死亡重开复位优化：跳过未变化砖块的 ResetToLevelStart、复用 Hold/Planet 对象
         public bool optimizeDeathReset = false;
         // 装饰物复位优化：只对播放期被改动过的装饰物重跑 Setup

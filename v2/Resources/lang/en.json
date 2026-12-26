@@ -29,6 +29,8 @@
   "OptimizeEditorSelection": "Faster Tile Selection & Inspector",
   "EnableTrackAnimationTimeline": "Track Animation Timeline Optimization",
   "EnableFastChartLoading": "Fast Chart Loading",
+  "EnableCustomPlaybackEngine": "Custom Playback Engine (Experimental)",
+  "CustomPlaybackPendingReloadMsg": "Custom Playback Engine change will take effect on the next chart load.",
   "OptimizeDeathReset": "Optimize Restart After Fail",
   "OptimizeDecorationReset": "Optimize Decoration Reset",
   "SavedMemoryMsg": "Saved Memory: {0}MB",

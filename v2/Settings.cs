@@ -385,6 +385,15 @@ namespace Iridium
                 AsyncPatchManager.UpdateOptimizerPatchesAsync();
             }, "EnableFastChartLoading"));
             rendering.Add(Separator());
+            rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.enableCustomPlaybackEngine, v =>
+            {
+                optimizer.enableCustomPlaybackEngine = v;
+                bool appliedNow = Iridium.Playback.PlaybackSessionManager.NotifyToggle(v);
+                if (!appliedNow)
+                    Iridium.UI.VRAMNotificationUI.Show(Localization.Get("CustomPlaybackPendingReloadMsg"));
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+            }, "EnableCustomPlaybackEngine"));
+            rendering.Add(Separator());
             rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.optimizeDeathReset, v =>
             {
                 optimizer.optimizeDeathReset = v;

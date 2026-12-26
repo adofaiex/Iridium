@@ -944,6 +944,17 @@ namespace Iridium
                 Save();
             });
 
+            Target.RegisterHandler("OnEnableCustomPlaybackEngineToggled", (obj) =>
+            {
+                bool value = obj is bool b ? b : false;
+                optimizer.enableCustomPlaybackEngine = value;
+                bool appliedNow = Iridium.Playback.PlaybackSessionManager.NotifyToggle(value);
+                if (!appliedNow)
+                    Iridium.UI.VRAMNotificationUI.Show(Localization.Get("CustomPlaybackPendingReloadMsg"));
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+                Save();
+            });
+
             Target.RegisterHandler("OnOptimizeDeathResetToggled", (obj) =>
             {
                 bool value = obj is bool b ? b : false;

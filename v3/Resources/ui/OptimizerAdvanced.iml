@@ -45,6 +45,39 @@
             </HBox>
             {isInfoExpanded('DecorationsPerFrame') && <Text text={localize('DecorationsPerFrameInfo')} style="hint" />}
         </>}
+
+        <Separator />
+        <HBox align="center">
+            <Text text={optLabel('EnableFastChartLoading')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('EnableFastChartLoading')" />
+            <Fill />
+            <Switch value={settings.optimizer.enableFastChartLoading} on-changed="OnEnableFastChartLoadingToggled" />
+        </HBox>
+        {isInfoExpanded('EnableFastChartLoading') && <Text text={localize('EnableFastChartLoadingInfo')} style="hint" />}
+
+        <HBox align="center">
+            <Text text={optLabel('EnableCustomPlaybackEngine')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('EnableCustomPlaybackEngine')" />
+            <Fill />
+            <Switch value={settings.optimizer.enableCustomPlaybackEngine} on-changed="OnEnableCustomPlaybackEngineToggled" />
+        </HBox>
+        {isInfoExpanded('EnableCustomPlaybackEngine') && <Text text={localize('EnableCustomPlaybackEngineInfo')} style="hint" />}
+
+        <HBox align="center">
+            <Text text={optLabel('CustomLevelReadOptimization')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('CustomLevelReadOptimization')" />
+            <Fill />
+            <Switch value={settings.optimizer.customLevelReadOptimization} on-changed="OnCustomLevelReadOptimizationToggled" />
+        </HBox>
+        {isInfoExpanded('CustomLevelReadOptimization') && <Text text={localize('CustomLevelReadOptimizationInfo')} style="hint" />}
+
+        <HBox align="center">
+            <Text text={optLabel('OptimizeHitTextPool')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('OptimizeHitTextPool')" />
+            <Fill />
+            <Switch value={settings.optimizer.optimizeHitTextPool} on-changed="OnOptimizeHitTextPoolToggled" />
+        </HBox>
+        {isInfoExpanded('OptimizeHitTextPool') && <Text text={localize('OptimizeHitTextPoolInfo')} style="hint" />}
         </View>}
 
         <Separator />
@@ -142,31 +175,6 @@
         {isInfoExpanded('OptimizeEditorEventIndicators') && <Text text={localize('OptimizeEditorEventIndicatorsInfo')} style="hint" />}
 
         <Separator />
-        <Text text={localize('LoadingOptimizations')} style="subtitle" />
-        <HBox align="center">
-            <Text text={optLabel('EnableFastChartLoading')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EnableFastChartLoading')" />
-            <Fill />
-            <Switch value={settings.optimizer.enableFastChartLoading} on-changed="OnEnableFastChartLoadingToggled" />
-        </HBox>
-        {isInfoExpanded('EnableFastChartLoading') && <Text text={localize('EnableFastChartLoadingInfo')} style="hint" />}
-
-        <HBox align="center">
-            <Text text={optLabel('CustomLevelReadOptimization')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('CustomLevelReadOptimization')" />
-            <Fill />
-            <Switch value={settings.optimizer.customLevelReadOptimization} on-changed="OnCustomLevelReadOptimizationToggled" />
-        </HBox>
-        {isInfoExpanded('CustomLevelReadOptimization') && <Text text={localize('CustomLevelReadOptimizationInfo')} style="hint" />}
-
-        <HBox align="center">
-            <Text text={optLabel('OptimizeHitTextPool')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('OptimizeHitTextPool')" />
-            <Fill />
-            <Switch value={settings.optimizer.optimizeHitTextPool} on-changed="OnOptimizeHitTextPoolToggled" />
-        </HBox>
-        {isInfoExpanded('OptimizeHitTextPool') && <Text text={localize('OptimizeHitTextPoolInfo')} style="hint" />}
-
         <HBox align="center">
             <Text text={optLabel('FastLoading')} style="label" />
             <Icon type="information" on-click="OnInfoToggle('FastLoading')" />

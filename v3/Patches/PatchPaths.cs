@@ -25,6 +25,7 @@ namespace Iridium.Patches
 			.WithChild("editorPerf", new PatchNode())
 			.WithChild("editorPlayTransition", new PatchNode())
 			.WithChild("fastChartLoading", new PatchNode())
+			.WithChild("customPlayback", new PatchNode())
 			.WithChild("deathReset", new PatchNode())
 			.WithChild("decorReset", new PatchNode())
 			.WithChild("hold", new PatchNode())

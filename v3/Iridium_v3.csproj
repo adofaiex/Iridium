@@ -23,6 +23,10 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<Compile Include="..\shared\Playback\*.cs" Link="Shared\Playback\%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ProjectReference Include="..\runtime\abstractions\Iridium.Runtime.Abstractions.csproj">
 			<Private>true</Private>
 		</ProjectReference>

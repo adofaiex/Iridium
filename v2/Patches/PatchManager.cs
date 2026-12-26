@@ -384,6 +384,9 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
             _definitions.Add(new PatchDef(typeof(EditorShortcutPatches.EditorShortcutUpdatePatch), () => Main.Settings.editorShortcuts.enableEditorShortcuts));
             _definitions.Add(new PatchDef(typeof(EditorShortcutPatches.FloorSelectCameraJumpPatch), () => Main.Settings.editorShortcuts.enableEditorShortcuts));
 
+            RegisterNestedPatches(typeof(CustomPlaybackEnginePatch),
+                () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.enableCustomPlaybackEngine);
+
             var easingCond = () => Main.Settings.optimizer.enableCustomEasingEngine;
             RegisterNestedPatches(typeof(CustomEasingPatches), easingCond);
 

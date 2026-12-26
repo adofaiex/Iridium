@@ -29,6 +29,8 @@
   "OptimizeEditorSelection": "Selección de mosaicos e Inspector más rápidos",
   "EnableTrackAnimationTimeline": "Optimización de línea de tiempo de pista",
   "EnableFastChartLoading": "Carga rápida de niveles",
+  "EnableCustomPlaybackEngine": "Motor de reproducción personalizado (Experimental)",
+  "CustomPlaybackPendingReloadMsg": "El cambio del motor de reproducción personalizado se aplicará en la próxima carga de nivel.",
   "OptimizeDeathReset": "Optimizar reiniciar después de un error",
   "OptimizeDecorationReset": "Optimizar decoración Restablecer",
   "SavedMemoryMsg": "Memoria guardada: {0}MB",

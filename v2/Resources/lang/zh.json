@@ -29,6 +29,8 @@
   "OptimizeEditorSelection": "点击选中与属性面板加速",
   "EnableTrackAnimationTimeline": "轨道动画时间轴优化",
   "EnableFastChartLoading": "极速谱面加载",
+  "EnableCustomPlaybackEngine": "自定义播放引擎 (实验性)",
+  "CustomPlaybackPendingReloadMsg": "自定义播放引擎的开关更改将在下次加载谱面时生效。",
   "OptimizeDeathReset": "失败重开复位优化",
   "OptimizeDecorationReset": "装饰物复位优化",
   "SavedMemoryMsg": "已节省内存: {0}MB",

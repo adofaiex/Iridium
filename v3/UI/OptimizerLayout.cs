@@ -44,7 +44,7 @@ namespace Iridium
 				"CustomLevelReadOptimization", "OptimizeHitTextPool",
 				"OptimizeEventProcessing", "OptimizeEditorMouseDetection", "OptimizeEditorEventIndicators",
 				"OptimizeEditorInteractions", "OptimizeEditorPlayTransition", "EnableTrackAnimationTimeline",
-				"EnableFastChartLoading",
+				"EnableFastChartLoading", "EnableCustomPlaybackEngine",
 				"EnableExtremeOptimization", "MaxTweensPerFrame",
 				"OptimizeMoveTrackTweens", "BatchMoveDecorations",
 				"EnableStaticDecorationBatching",
