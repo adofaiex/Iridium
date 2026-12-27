@@ -148,6 +148,9 @@ namespace Iridium.Patches.Optimizer
 			public int LastPacked;
 			public int LastFirstMember = -1;
 			public int LastLastMember = -1;
+			// View rect a camera-independent run was culled against; reusable while the camera
+			// view stays inside it (infinite when nothing in the run was outside it).
+			public float BuiltMinX, BuiltMinY, BuiltMaxX, BuiltMaxY;
 		}
 
 		private struct LayoutInfo
@@ -1196,7 +1199,10 @@ namespace Iridium.Patches.Optimizer
 			var mr = batch.Renderer!;
 
 			if (_incrementalFrame && !runDirty && batch.Valid
-				&& (batch.CamIndependent || !_frameCamChanged)
+				&& (batch.CamIndependent
+					? (camParams.ViewMinX >= batch.BuiltMinX && camParams.ViewMinY >= batch.BuiltMinY
+						&& camParams.ViewMaxX <= batch.BuiltMaxX && camParams.ViewMaxY <= batch.BuiltMaxY)
+					: !_frameCamChanged)
 				&& batch.CamIndependent == isStatic
 				&& batch.LastPacked == packed && batch.LastMatKey == matKey
 				&& batch.LastLayer == layer && batch.LastOrder == sortingOrder
@@ -1208,17 +1214,33 @@ namespace Iridium.Patches.Optimizer
 			}
 
 			QuadCameraParams buildCam = camParams;
+			float builtMinX = float.NegativeInfinity, builtMinY = float.NegativeInfinity;
+			float builtMaxX = float.PositiveInfinity, builtMaxY = float.PositiveInfinity;
 			if (isStatic)
 			{
-				// Nothing in a static run moves with the camera: build it unculled (view rect covers
-				// the whole run) so the mesh is correct for any later camera position. Union with the
-				// real view keeps the opaque-occluder size threshold close to the on-screen one.
+				// Nothing in a static run moves with the camera. Cull it against a padded view so a
+				// level-wide run does not upload every off-screen quad, and reuse the mesh until the
+				// camera view leaves that padded rect.
 				if (TryComputeRunBounds(packed, out float bMinX, out float bMinY, out float bMaxX, out float bMaxY))
 				{
-					buildCam.ViewMinX = Math.Min(camParams.ViewMinX, bMinX - 1f);
-					buildCam.ViewMinY = Math.Min(camParams.ViewMinY, bMinY - 1f);
-					buildCam.ViewMaxX = Math.Max(camParams.ViewMaxX, bMaxX + 1f);
-					buildCam.ViewMaxY = Math.Max(camParams.ViewMaxY, bMaxY + 1f);
+					float padX = (camParams.ViewMaxX - camParams.ViewMinX) * StaticViewPad;
+					float padY = (camParams.ViewMaxY - camParams.ViewMinY) * StaticViewPad;
+					buildCam.ViewMinX = camParams.ViewMinX - padX;
+					buildCam.ViewMinY = camParams.ViewMinY - padY;
+					buildCam.ViewMaxX = camParams.ViewMaxX + padX;
+					buildCam.ViewMaxY = camParams.ViewMaxY + padY;
+					if (bMinX >= buildCam.ViewMinX && bMinY >= buildCam.ViewMinY
+						&& bMaxX <= buildCam.ViewMaxX && bMaxY <= buildCam.ViewMaxY)
+					{
+						// Whole run inside: nothing culled, valid for any camera.
+					}
+					else
+					{
+						builtMinX = buildCam.ViewMinX;
+						builtMinY = buildCam.ViewMinY;
+						builtMaxX = buildCam.ViewMaxX;
+						builtMaxY = buildCam.ViewMaxY;
+					}
 				}
 				else
 				{
@@ -1235,6 +1257,10 @@ namespace Iridium.Patches.Optimizer
 
 			batch.Valid = true;
 			batch.CamIndependent = isStatic;
+			batch.BuiltMinX = builtMinX;
+			batch.BuiltMinY = builtMinY;
+			batch.BuiltMaxX = builtMaxX;
+			batch.BuiltMaxY = builtMaxY;
 			batch.LastPacked = packed;
 			batch.LastFirstMember = firstMember;
 			batch.LastLastMember = lastMember;
@@ -1309,6 +1335,9 @@ namespace Iridium.Patches.Optimizer
 			totalDrawn += written;
 			return batchIdx + 1;
 		}
+
+		// Padding (fraction of the view size, per side) a static run is culled with.
+		private const float StaticViewPad = 0.25f;
 
 		/// <summary>Conservative world AABB of the packed run, for camera-independent items only
 		/// (world position = pos + parallax offset; corners bounded by the rotation-free radius).</summary>
@@ -1391,6 +1420,10 @@ namespace Iridium.Patches.Optimizer
 				int tileX = m.TileX > 1 ? m.TileX : 1;
 				int tileY = m.TileY > 1 ? m.TileY : 1;
 				bool tiled = tileX > 1 || tileY > 1;
+				// Many cells x alpha sub-quads could overflow one batch (up to 64 x 256): draw each
+				// cell as its trimmed main quad instead of truncating the decoration.
+				if (tiled && subQuads != null && subQuads.Length * tileX * tileY > MaxTiledQuads)
+					subQuads = null;
 				int needed = (subQuads != null ? subQuads.Length : 1) * tileX * tileY;
 				int order = -s.Depth;
 				int matKey = slot.AtlasPageId >= 0 ? slot.AtlasPageId : -(slotId + 1);
@@ -1530,7 +1563,7 @@ namespace Iridium.Patches.Optimizer
 						// Cells are not the full texture: never let them act as opaque occluders.
 						Flags = flags & ~QuadBuildFlags.FullyOpaque
 					};
-					packed = EmitTiledQuads(slot, in template, tileX, tileY, ratioX, ratioY, packed);
+					packed = EmitTiledQuads(slot, subQuads, in template, tileX, tileY, ratioX, ratioY, packed);
 					continue;
 				}
 
@@ -1610,13 +1643,14 @@ namespace Iridium.Patches.Optimizer
 
 		/// <summary>Vanilla integer tiling (shader UV * tile inside the untiled quad): emit one scaled copy
 		/// of the slot layout (main quad or alpha-trim sub-quads) per cell, so atlas pages need no repeat wrap.</summary>
-		private static int EmitTiledQuads(TextureSlot slot, in VirtualQuadInput template, int tileX, int tileY,
+		private const int MaxTiledQuads = 4096;
+
+		private static int EmitTiledQuads(TextureSlot slot, SubQuad[]? subQuads, in VirtualQuadInput template, int tileX, int tileY,
 			float ratioX, float ratioY, int packed)
 		{
 			float invTx = 1f / tileX, invTy = 1f / tileY;
 			float cellW = slot.FullHalfW * 2f * invTx;
 			float cellH = slot.FullHalfH * 2f * invTy;
-			var subQuads = slot.SubQuads;
 			for (int ty = 0; ty < tileY; ty++)
 			{
 				float cellCy = slot.FullOffY - slot.FullHalfH + (ty + 0.5f) * cellH;
