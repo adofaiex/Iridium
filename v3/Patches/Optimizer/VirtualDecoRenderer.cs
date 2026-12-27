@@ -581,15 +581,14 @@ namespace Iridium.Patches.Optimizer
 			return true;
 		}
 
-		private const int MaxPointCopyDim = 4096;
-
 		/// <summary>Copies a sprite rect 1:1 into its own point-filtered RenderTexture and remaps the
 		/// slot UVs onto it. Returns null (bilinear fallback) when it cannot be copied.</summary>
 		private static RenderTexture? TryMakePointCopy(
 			Texture2D tex, int rectX, int rectY, int rectW, int rectH, float texW, float texH,
 			ref float uvMinX, ref float uvMinY, ref float uvMaxX, ref float uvMaxY, SubQuad[]? subQuads)
 		{
-			if (rectW <= 0 || rectH <= 0 || rectW > MaxPointCopyDim || rectH > MaxPointCopyDim) return null;
+			// No size limit of our own: a rect the device cannot allocate fails Create() below.
+			if (rectW <= 0 || rectH <= 0) return null;
 			if (rectX < 0 || rectY < 0 || rectX + rectW > tex.width || rectY + rectH > tex.height) return null;
 			if (!EnsureBlitMaterial()) return null;
 
