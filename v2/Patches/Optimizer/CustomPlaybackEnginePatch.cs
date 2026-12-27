@@ -113,6 +113,19 @@ namespace Iridium.Patches.Optimizer
 			return true;
 		}
 
+		/// <summary>Integer AddDecoration tile counts the virtual renderer can draw as cells; anything else stays vanilla.</summary>
+		private static bool TryGetIntegerTile(Vector2 tile, out byte tileX, out byte tileY)
+		{
+			tileX = tileY = 1;
+			if (float.IsNaN(tile.x) || float.IsNaN(tile.y)) return false;
+			int tx = Mathf.RoundToInt(tile.x), ty = Mathf.RoundToInt(tile.y);
+			if (tx < 1 || ty < 1 || Mathf.Abs(tile.x - tx) > 1e-4f || Mathf.Abs(tile.y - ty) > 1e-4f) return false;
+			if (tx > 16 || ty > 16 || tx * ty > 64) return false;
+			tileX = (byte)tx;
+			tileY = (byte)ty;
+			return true;
+		}
+
 		private static bool IsPropertyEnabled(LevelEvent ev, string key)
 		{
 			return ev.disabled != null && ev.disabled.TryGetValue(key, out bool dis) && !dis;
@@ -227,7 +240,9 @@ namespace Iridium.Patches.Optimizer
 			if (data.TryGetValue("hitbox", out var hbObj) && hbObj is HitboxType hb && hb != HitboxType.None)
 				return false;
 
-			if (data.TryGetValue("tile", out var tileObj) && tileObj is Vector2 tile && tile != Vector2.one)
+			byte tileX = 1, tileY = 1;
+			if (data.TryGetValue("tile", out var tileObj) && tileObj is Vector2 tile && tile != Vector2.one
+				&& !TryGetIntegerTile(tile, out tileX, out tileY))
 				return false;
 
 			if (data.TryGetValue("stickToFloor", out var stfObj) && stfObj is bool stf && stf)
@@ -372,7 +387,9 @@ namespace Iridium.Patches.Optimizer
 				BaseVisible = (byte)(ev.visible ? 1 : 0),
 				LockRotation = (byte)(lockRot ? 1 : 0),
 				LockScale = (byte)(lockScale ? 1 : 0),
-				Smoothing = (byte)(smoothing ? 1 : 0)
+				Smoothing = (byte)(smoothing ? 1 : 0),
+				TileX = tileX,
+				TileY = tileY
 			};
 
 			_virtualDecoStore.Add(in meta, ev, tags);

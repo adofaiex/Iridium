@@ -75,6 +75,11 @@ namespace Iridium.Patches.Optimizer
 			public float CoreOffX;
 			public float CoreOffY;
 			public int AtlasPageId = -1;
+			// Untrimmed sprite bounds (relative to the pivot), used to lay out tiled cells.
+			public float FullHalfW;
+			public float FullHalfH;
+			public float FullOffX;
+			public float FullOffY;
 		}
 
 		private sealed class AtlasShelf
@@ -227,6 +232,8 @@ namespace Iridium.Patches.Optimizer
 			float uvMaxY = tr.yMax / texH;
 
 			var bounds = sprite.bounds;
+			float fullHalfW = bounds.extents.x, fullHalfH = bounds.extents.y;
+			float fullOffX = bounds.center.x, fullOffY = bounds.center.y;
 			float halfW = bounds.extents.x;
 			float halfH = bounds.extents.y;
 			float trimOffX = bounds.center.x;
@@ -317,7 +324,11 @@ namespace Iridium.Patches.Optimizer
 				CoreHalfH = coreHalfH,
 				CoreOffX = coreOffX,
 				CoreOffY = coreOffY,
-				AtlasPageId = atlasPageId
+				AtlasPageId = atlasPageId,
+				FullHalfW = fullHalfW,
+				FullHalfH = fullHalfH,
+				FullOffX = fullOffX,
+				FullOffY = fullOffY
 			});
 			_slotMap[key] = id;
 			return id;
@@ -1131,7 +1142,10 @@ namespace Iridium.Patches.Optimizer
 
 				var slot = _slots[slotId];
 				var subQuads = slot.SubQuads;
-				int needed = subQuads != null ? subQuads.Length : 1;
+				int tileX = m.TileX > 1 ? m.TileX : 1;
+				int tileY = m.TileY > 1 ? m.TileY : 1;
+				bool tiled = tileX > 1 || tileY > 1;
+				int needed = (subQuads != null ? subQuads.Length : 1) * tileX * tileY;
 				int order = -s.Depth;
 				int matKey = slot.AtlasPageId >= 0 ? slot.AtlasPageId : -(slotId + 1);
 				Material mat = slot.AtlasPageId >= 0 ? _atlasPages[slot.AtlasPageId].Material : slot.Material;
@@ -1212,7 +1226,7 @@ namespace Iridium.Patches.Optimizer
 
 				// Emit a non-rendered opaque core occluder immediately BEFORE the feathered sprite
 				// so it culls earlier quads behind it without ever culling its own visible quad.
-				if (!slot.IsOpaque && slot.HasOpaqueCore && a == 255 && packed + needed + 1 <= MaxPackedQuads)
+				if (!tiled && !slot.IsOpaque && slot.HasOpaqueCore && a == 255 && packed + needed + 1 <= MaxPackedQuads)
 				{
 					_inBuf[packed++] = new VirtualQuadInput
 					{
@@ -1236,6 +1250,32 @@ namespace Iridium.Patches.Optimizer
 						ColorRgba = rgba,
 						Flags = flags | QuadBuildFlags.FullyOpaque | QuadBuildFlags.OccluderOnly
 					};
+				}
+
+				if (tiled)
+				{
+					var template = new VirtualQuadInput
+					{
+						PosX = posX,
+						PosY = posY,
+						PivotX = pivotX,
+						PivotY = pivotY,
+						StartPosX = startPosX,
+						StartPosY = startPosY,
+						RotDeg = rotDeg,
+						ScaleX = scaleX,
+						ScaleY = scaleY,
+						ParallaxX = parallaxX,
+						ParallaxY = parallaxY,
+						ParallaxOffX = parallaxOffX,
+						ParallaxOffY = parallaxOffY,
+						ZOrder = 0f,
+						ColorRgba = rgba,
+						// Cells are not the full texture: never let them act as opaque occluders.
+						Flags = flags & ~QuadBuildFlags.FullyOpaque
+					};
+					packed = EmitTiledQuads(slot, in template, tileX, tileY, ratioX, ratioY, packed);
+					continue;
 				}
 
 				if (subQuads == null)
@@ -1310,6 +1350,53 @@ namespace Iridium.Patches.Optimizer
 				batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, in camParams, ref usedNativeAny, ref totalDrawn);
 			}
 			return batchIdx;
+		}
+
+		/// <summary>Vanilla integer tiling (shader UV * tile inside the untiled quad): emit one scaled copy
+		/// of the slot layout (main quad or alpha-trim sub-quads) per cell, so atlas pages need no repeat wrap.</summary>
+		private static int EmitTiledQuads(TextureSlot slot, in VirtualQuadInput template, int tileX, int tileY,
+			float ratioX, float ratioY, int packed)
+		{
+			float invTx = 1f / tileX, invTy = 1f / tileY;
+			float cellW = slot.FullHalfW * 2f * invTx;
+			float cellH = slot.FullHalfH * 2f * invTy;
+			var subQuads = slot.SubQuads;
+			for (int ty = 0; ty < tileY; ty++)
+			{
+				float cellCy = slot.FullOffY - slot.FullHalfH + (ty + 0.5f) * cellH;
+				for (int tx = 0; tx < tileX; tx++)
+				{
+					float cellCx = slot.FullOffX - slot.FullHalfW + (tx + 0.5f) * cellW;
+					if (subQuads == null)
+					{
+						if (packed >= MaxPackedQuads) return packed;
+						var q = template;
+						q.HalfW = slot.HalfW * invTx * ratioX;
+						q.HalfH = slot.HalfH * invTy * ratioY;
+						q.TrimOffX = (cellCx + (slot.TrimOffX - slot.FullOffX) * invTx) * ratioX;
+						q.TrimOffY = (cellCy + (slot.TrimOffY - slot.FullOffY) * invTy) * ratioY;
+						q.UvMinX = slot.UvMinX; q.UvMinY = slot.UvMinY;
+						q.UvMaxX = slot.UvMaxX; q.UvMaxY = slot.UvMaxY;
+						_inBuf[packed++] = q;
+					}
+					else
+					{
+						for (int qi = 0; qi < subQuads.Length && packed < MaxPackedQuads; qi++)
+						{
+							ref var sq = ref subQuads[qi];
+							var q = template;
+							q.HalfW = sq.HalfW * invTx * ratioX;
+							q.HalfH = sq.HalfH * invTy * ratioY;
+							q.TrimOffX = (cellCx + (sq.TrimOffX - slot.FullOffX) * invTx) * ratioX;
+							q.TrimOffY = (cellCy + (sq.TrimOffY - slot.FullOffY) * invTy) * ratioY;
+							q.UvMinX = sq.UvMinX; q.UvMinY = sq.UvMinY;
+							q.UvMaxX = sq.UvMaxX; q.UvMaxY = sq.UvMaxY;
+							_inBuf[packed++] = q;
+						}
+					}
+				}
+			}
+			return packed;
 		}
 
 		private static double _profAccumMs, _profMaxMs;

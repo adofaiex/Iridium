@@ -49,6 +49,9 @@ namespace Iridium.Playback
 		public byte LockRotation;
 		public byte LockScale;
 		public byte Smoothing;
+		// Integer tile repeat (AddDecoration "tile"); 0 or 1 = untiled.
+		public byte TileX;
+		public byte TileY;
 	}
 
 	/// <summary>
