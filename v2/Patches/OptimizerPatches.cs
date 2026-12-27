@@ -356,6 +356,16 @@ namespace Iridium.Patches
                 tex.Apply(false, true);
             }
 
+            /// <summary>Scan alpha trim / sparse cells / opaque core while the texture is still readable:
+            /// compression drops the CPU copy, and the virtual deco renderer can no longer trim it later.
+            /// Only needed when the custom playback engine is on (its renderer is the only reader).</summary>
+            private static void PrecomputeVirtualLayout(Texture2D? tex)
+            {
+                if (tex == null || !tex.isReadable) return;
+                if (!Main.Settings.optimizer.enableCustomPlaybackEngine) return;
+                Iridium.Patches.Optimizer.VirtualDecoRenderer.PrecomputeLayout(tex);
+            }
+
             private static void TryFastCompress(ref Texture2D tex)
             {
                 if (Main.Settings.optimizer.dontCompress) return;
@@ -615,6 +625,7 @@ namespace Iridium.Patches
 
                     tex.name = filePath;
                     tex.wrapMode = TextureWrapMode.Repeat;
+                    PrecomputeVirtualLayout(tex);
 
                     if (!dontCompress && tex.isReadable)
                     {
@@ -731,6 +742,7 @@ namespace Iridium.Patches
                         var optimized = CreateProcessedTexture(__result, newW, newH);
                             if (optimized != null)
                             {
+                                PrecomputeVirtualLayout(optimized);
                                 // 基于实际像素尺寸计算缩放比，取两轴平均值确保等比
                                 // 避免 AlignTo4 分别对宽高取整导致的不等比缩放变形
                                 float avgRatio = ((float)__result.width / newW + (float)__result.height / newH) * 0.5f;
@@ -773,6 +785,7 @@ namespace Iridium.Patches
                     skipResize:
                     if (!resized)
                     {
+                        PrecomputeVirtualLayout(__result);
                         RecordDecorRatio(__result, texName, Vector3.one);
                         // 将纹理添加到 nameMap
                         try { textureNameMap.Add(__result, texName); } catch { /* 已存在则忽略 */ }
