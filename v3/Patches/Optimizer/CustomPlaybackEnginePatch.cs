@@ -103,11 +103,29 @@ namespace Iridium.Patches.Optimizer
 		{
 			if (!md.enabled) return false;
 			if (md.movementTypeUsed && md.movementType != DecPlacementType.LastPosition) return false;
-			if (md.parallaxUsed || md.parallaxOffsetUsed) return false;
+			if (md.parallaxUsed || HasParallaxOffsetChange(md)) return false;
 			if (md.originalSizeUsed) return false;
 			if (_cropPivotOffsetUsedField != null && _cropPivotOffsetUsedField.GetValue(md) is bool cpUsed && cpUsed) return false;
 			if (md.smoothingUsed || md.maskingTypeUsed || md.maskingTargetUsed) return false;
 			if (md.useMaskingDepthUsed || md.maskingFrontDepthUsed || md.maskingBackDepthUsed) return false;
+			return true;
+		}
+
+		// Vanilla ffxMoveDecorationsPlus applies parallaxOffset per component and skips NaN ones,
+		// so an enabled parallaxOffset of [null, null] (very common in charts) changes nothing and
+		// must not force the event's tags back to real GameObjects. (parallax itself is not
+		// skipped that way: vanilla tweens the whole multiplier, so it stays a hard blocker.)
+		private static bool HasParallaxOffsetChange(ffxMoveDecorationsPlus md)
+		{
+			return md.parallaxOffsetUsed
+				&& (!float.IsNaN(md.targetParallaxOffset.x) || !float.IsNaN(md.targetParallaxOffset.y));
+		}
+
+		private static bool IsParallaxOffsetEffective(LevelEvent ev)
+		{
+			if (!IsPropertyEnabled(ev, "parallaxOffset")) return false;
+			if (ev.TryGet<Vector2>("parallaxOffset", out var po))
+				return !float.IsNaN(po.x) || !float.IsNaN(po.y);
 			return true;
 		}
 
@@ -129,7 +147,7 @@ namespace Iridium.Patches.Optimizer
 			if (IsPropertyEnabled(ev, "maskingFrontDepth")) return false;
 			if (IsPropertyEnabled(ev, "maskingBackDepth")) return false;
 			if (IsPropertyEnabled(ev, "parallax")) return false;
-			if (IsPropertyEnabled(ev, "parallaxOffset")) return false;
+			if (IsParallaxOffsetEffective(ev)) return false;
 			if (IsPropertyEnabled(ev, "relativeTo"))
 			{
 				if (ev.TryGet<DecPlacementType>("relativeTo", out var rel) && rel != DecPlacementType.LastPosition)
