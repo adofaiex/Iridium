@@ -29,6 +29,8 @@ namespace Iridium.Patches.Optimizer
 			"PhysicsSkinnedClothBeginUpdate", "PhysicsSkinnedClothFinishUpdate"
 		};
 
+		// Loop as it was right before the current trim; only the systems the trim removed are
+		// taken back from it, so changes others make to the loop meanwhile are kept.
 		private static PlayerLoopSystem _originalLoop;
 		private static bool _hasOriginal;
 		private static bool _stripped;
@@ -96,11 +98,10 @@ namespace Iridium.Patches.Optimizer
 		private static void Strip()
 		{
 			if (_stripped) return;
-			if (!_hasOriginal)
-			{
-				_originalLoop = PlayerLoop.GetCurrentPlayerLoop();
-				_hasOriginal = true;
-			}
+			// Snapshot every trim cycle: a loop captured once goes stale as soon as something else
+			// (e.g. AsyncInput's SafeDSPTime) inserts a system between charts.
+			_originalLoop = PlayerLoop.GetCurrentPlayerLoop();
+			_hasOriginal = true;
 			var current = PlayerLoop.GetCurrentPlayerLoop();
 			int removed = FilterSubSystems(ref current);
 			if (removed == 0) return;
@@ -114,8 +115,41 @@ namespace Iridium.Patches.Optimizer
 		public static void Restore()
 		{
 			if (!_stripped || !_hasOriginal) return;
-			PlayerLoop.SetPlayerLoop(_originalLoop);
+			// Put back only what Strip removed, into the live loop, instead of overwriting it with the
+			// snapshot: a system added while trimmed (e.g. SafeDSPTime when AsyncInput is turned on
+			// mid-chart) would otherwise be dropped for good.
+			var current = PlayerLoop.GetCurrentPlayerLoop();
+			ReinsertRemoved(ref current, _originalLoop);
+			PlayerLoop.SetPlayerLoop(current);
 			_stripped = false;
+		}
+
+		private static void ReinsertRemoved(ref PlayerLoopSystem current, PlayerLoopSystem original)
+		{
+			var orig = original.subSystemList;
+			if (orig == null || orig.Length == 0) return;
+			var list = new List<PlayerLoopSystem>(current.subSystemList ?? Array.Empty<PlayerLoopSystem>());
+			int insertAt = 0;
+			for (int i = 0; i < orig.Length; i++)
+			{
+				var o = orig[i];
+				int idx = o.type != null ? list.FindIndex(x => x.type == o.type) : -1;
+				if (idx >= 0)
+				{
+					var child = list[idx];
+					ReinsertRemoved(ref child, o);
+					list[idx] = child;
+					insertAt = idx + 1;
+				}
+				else if (o.type != null && Unused.Contains(o.type.Name))
+				{
+					// Trimmed by Strip: back in its original place after its previous kept sibling.
+					list.Insert(insertAt, o);
+					insertAt++;
+				}
+				// Anything else missing was removed by someone else: leave it out.
+			}
+			current.subSystemList = list.ToArray();
 		}
 
 		[IriPatch(Path = "optimizer/engineLoop", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,trimEngineLoop")]
