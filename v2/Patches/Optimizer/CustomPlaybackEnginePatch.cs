@@ -66,7 +66,16 @@ namespace Iridium.Patches.Optimizer
 		private static bool IsDesiredEnabled =>
 			Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.enableCustomPlaybackEngine;
 
-		internal static bool IsEngineActiveNow => IsDesiredEnabled && PlaybackSessionManager.IsSessionEngineActive;
+		// Follows the session latch only: a mid-chart toggle-off is deferred to the next chart load,
+		// so the live virtual decorations / compiled timeline keep running until then.
+		internal static bool IsEngineActiveNow => PlaybackSessionManager.IsSessionEngineActive;
+
+		/// <summary>Once the session no longer holds the engine, let a patch refresh drop the held patches.</summary>
+		private static void ReleaseHeldPatchesIfDisabled()
+		{
+			if (!IsDesiredEnabled && !PlaybackSessionManager.IsSessionEngineActive)
+				AsyncPatchManager.UpdateOptimizerPatchesAsync();
+		}
 
 		private static bool IsVirtualizationAllowed =>
 			PlaybackSessionManager.IsSessionEngineActive
@@ -80,9 +89,40 @@ namespace Iridium.Patches.Optimizer
 		{
 			if (!md.enabled) return false;
 			if (md.movementTypeUsed && md.movementType != DecPlacementType.LastPosition) return false;
-			if (md.parallaxUsed || md.parallaxOffsetUsed) return false;
+			if (md.parallaxUsed || HasParallaxOffsetChange(md)) return false;
 			if (md.maskingTypeUsed || md.maskingTargetUsed) return false;
 			if (md.useMaskingDepthUsed || md.maskingFrontDepthUsed || md.maskingBackDepthUsed) return false;
+			return true;
+		}
+
+		// Vanilla ffxMoveDecorationsPlus applies parallaxOffset per component and skips NaN ones,
+		// so an enabled parallaxOffset of [null, null] (very common in charts) changes nothing and
+		// must not force the event's tags back to real GameObjects. (parallax itself is not
+		// skipped that way: vanilla tweens the whole multiplier, so it stays a hard blocker.)
+		private static bool HasParallaxOffsetChange(ffxMoveDecorationsPlus md)
+		{
+			return md.parallaxOffsetUsed
+				&& (!float.IsNaN(md.targetParallaxOffset.x) || !float.IsNaN(md.targetParallaxOffset.y));
+		}
+
+		private static bool IsParallaxOffsetEffective(LevelEvent ev)
+		{
+			if (!IsPropertyEnabled(ev, "parallaxOffset")) return false;
+			if (ev.data != null && ev.data.TryGetValue("parallaxOffset", out var obj) && obj is Vector2 po)
+				return !float.IsNaN(po.x) || !float.IsNaN(po.y);
+			return true;
+		}
+
+		/// <summary>Integer AddDecoration tile counts the virtual renderer can draw as cells; anything else stays vanilla.</summary>
+		private static bool TryGetIntegerTile(Vector2 tile, out byte tileX, out byte tileY)
+		{
+			tileX = tileY = 1;
+			if (float.IsNaN(tile.x) || float.IsNaN(tile.y)) return false;
+			int tx = Mathf.RoundToInt(tile.x), ty = Mathf.RoundToInt(tile.y);
+			if (tx < 1 || ty < 1 || Mathf.Abs(tile.x - tx) > 1e-4f || Mathf.Abs(tile.y - ty) > 1e-4f) return false;
+			if (tx > 16 || ty > 16 || tx * ty > 64) return false;
+			tileX = (byte)tx;
+			tileY = (byte)ty;
 			return true;
 		}
 
@@ -104,7 +144,7 @@ namespace Iridium.Patches.Optimizer
 			if (IsPropertyEnabled(ev, "maskingFrontDepth")) return false;
 			if (IsPropertyEnabled(ev, "maskingBackDepth")) return false;
 			if (IsPropertyEnabled(ev, "parallax")) return false;
-			if (IsPropertyEnabled(ev, "parallaxOffset")) return false;
+			if (IsParallaxOffsetEffective(ev)) return false;
 			if (IsPropertyEnabled(ev, "relativeTo") && ev.data != null && ev.data.TryGetValue("relativeTo", out var relObj))
 			{
 				if (relObj is DecPlacementType rel && rel != DecPlacementType.LastPosition)
@@ -200,7 +240,9 @@ namespace Iridium.Patches.Optimizer
 			if (data.TryGetValue("hitbox", out var hbObj) && hbObj is HitboxType hb && hb != HitboxType.None)
 				return false;
 
-			if (data.TryGetValue("tile", out var tileObj) && tileObj is Vector2 tile && tile != Vector2.one)
+			byte tileX = 1, tileY = 1;
+			if (data.TryGetValue("tile", out var tileObj) && tileObj is Vector2 tile && tile != Vector2.one
+				&& !TryGetIntegerTile(tile, out tileX, out tileY))
 				return false;
 
 			if (data.TryGetValue("stickToFloor", out var stfObj) && stfObj is bool stf && stf)
@@ -345,7 +387,9 @@ namespace Iridium.Patches.Optimizer
 				BaseVisible = (byte)(ev.visible ? 1 : 0),
 				LockRotation = (byte)(lockRot ? 1 : 0),
 				LockScale = (byte)(lockScale ? 1 : 0),
-				Smoothing = (byte)(smoothing ? 1 : 0)
+				Smoothing = (byte)(smoothing ? 1 : 0),
+				TileX = tileX,
+				TileY = tileY
 			};
 
 			_virtualDecoStore.Add(in meta, ev, tags);
@@ -1733,6 +1777,7 @@ namespace Iridium.Patches.Optimizer
 				_vanillaRequiredTags.Clear();
 				ClearVirtualState();
 				PlaybackSessionManager.BeginSession(IsDesiredEnabled);
+				ReleaseHeldPatchesIfDisabled();
 			}
 		}
 
@@ -1972,6 +2017,7 @@ namespace Iridium.Patches.Optimizer
 				_preScanArmed = false;
 				_floors = null;
 				PlaybackSessionManager.EndSession();
+				ReleaseHeldPatchesIfDisabled();
 			}
 		}
 

@@ -104,6 +104,7 @@ namespace Iridium.Config
         public bool optimizeDeathReset = false;
         // 装饰物复位优化：只对播放期被改动过的装饰物重跑 Setup
         public bool optimizeDecorationReset = false;
+        public bool trimEngineLoop = true; // 游玩谱面时裁掉 PlayerLoop 中游戏用不到的子系统（XR/AR/3D 物理等）
         // Hold 渲染器每帧脏检查：几何未变时只更新完成度
         public bool optimizeHoldRenderer = false;
     }

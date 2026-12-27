@@ -78,6 +78,14 @@
             <Switch value={settings.optimizer.optimizeHitTextPool} on-changed="OnOptimizeHitTextPoolToggled" />
         </HBox>
         {isInfoExpanded('OptimizeHitTextPool') && <Text text={localize('OptimizeHitTextPoolInfo')} style="hint" />}
+
+        <HBox align="center">
+            <Text text={optLabel('TrimEngineLoop')} style="label" />
+            <Icon type="information" on-click="OnInfoToggle('TrimEngineLoop')" />
+            <Fill />
+            <Switch value={settings.optimizer.trimEngineLoop} on-changed="OnTrimEngineLoopToggled" />
+        </HBox>
+        {isInfoExpanded('TrimEngineLoop') && <Text text={localize('TrimEngineLoopInfo')} style="hint" />}
         </View>}
 
         <Separator />

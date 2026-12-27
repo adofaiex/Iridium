@@ -154,6 +154,7 @@ namespace Iridium
                     {
                         QualitySettings.shadows = ShadowQuality.All;
                         OptimizerPatches.TileUpdateOptimizationPatch.RestorePrefabs();
+                        Iridium.Patches.Optimizer.EngineLoopTrimPatch.Restore();
                     }
                     AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 }, "EnableOptimizer")
@@ -410,6 +411,13 @@ namespace Iridium
                 optimizer.optimizeDecorationReset = v;
                 AsyncPatchManager.UpdateOptimizerPatchesAsync();
             }, "OptimizeDecorationReset"));
+            rendering.Add(Separator());
+            rendering.Add(IridiumPreset.SwitchOption(sizes, optimizer.trimEngineLoop, v =>
+            {
+                optimizer.trimEngineLoop = v;
+                if (!v) Iridium.Patches.Optimizer.EngineLoopTrimPatch.Restore();
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+            }, "TrimEngineLoop"));
 
             body.Add(VBox(ContainerStyle.Background, null, WithWidthMax(rendering.ToArray())));
             body.Add(Separator());

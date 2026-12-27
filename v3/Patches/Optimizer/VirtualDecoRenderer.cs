@@ -75,6 +75,13 @@ namespace Iridium.Patches.Optimizer
 			public float CoreOffX;
 			public float CoreOffY;
 			public int AtlasPageId = -1;
+			// Untrimmed sprite bounds (relative to the pivot), used to lay out tiled cells.
+			public float FullHalfW;
+			public float FullHalfH;
+			public float FullOffX;
+			public float FullOffY;
+			// Point-filtered private copy for an unsmoothed sprite that did not fit an atlas page.
+			public RenderTexture? OwnedTexture;
 		}
 
 		private sealed class AtlasShelf
@@ -90,6 +97,10 @@ namespace Iridium.Patches.Optimizer
 			public Material Material = null!;
 			public readonly List<AtlasShelf> Shelves = new();
 			public int UsedY;
+			// 3.3.1 point-samples unsmoothed decorations with the USE_POINT_SAMPLING material
+			// keyword (the source texture stays bilinear), which Sprites/Default ignores, so
+			// unsmoothed sprites live on their own point-filtered pages.
+			public bool Point;
 		}
 
 		private struct SlotKey : IEquatable<SlotKey>
@@ -129,6 +140,17 @@ namespace Iridium.Patches.Optimizer
 			public int LastMatKey = int.MinValue;
 			public int LastLayer = -1;
 			public int LastOrder = int.MinValue;
+			// Run identity of the last build. A run whose members are unchanged reuses its mesh;
+			// a camera-independent run (world/tile placement, zero parallax, no camera locks)
+			// reuses it even when the camera moved.
+			public bool Valid;
+			public bool CamIndependent;
+			public int LastPacked;
+			public int LastFirstMember = -1;
+			public int LastLastMember = -1;
+			// View rect a camera-independent run was culled against; reusable while the camera
+			// view stays inside it (infinite when nothing in the run was outside it).
+			public float BuiltMinX, BuiltMinY, BuiltMaxX, BuiltMaxY;
 		}
 
 		private struct LayoutInfo
@@ -158,6 +180,15 @@ namespace Iridium.Patches.Optimizer
 		private static Shader? _spriteShader;
 		private static bool _structuralDirty = true;
 		private static bool _anyItemDirty = true;
+		// Incremental frame: every change since the last build came through MarkItemDirty, so runs
+		// with no dirty member can keep their meshes (static runs even when the camera moved).
+		private static bool _incrementalFrame;
+		private static bool _frameCamChanged;
+		private static bool _untrackedDirty = true;
+		private static int _trackedVersionBumps;
+		private static byte[] _itemDirty = Array.Empty<byte>();
+		private static readonly List<int> _dirtyItems = new();
+		private static int _profReusedBatches;
 
 		// Reusable per-frame scratch buffers (zero GC after warm-up).
 		private static VirtualQuadInput[] _inBuf = Array.Empty<VirtualQuadInput>();
@@ -183,10 +214,41 @@ namespace Iridium.Patches.Optimizer
 			_anyItemDirty = true;
 		}
 
-		/// <summary>Marks that at least one virtual decoration changed for next RenderFrame.</summary>
+		/// <summary>Marks that at least one virtual decoration changed for next RenderFrame.
+		/// Called right after the store's ApplyChannel, which bumps the store version once.</summary>
 		public static void MarkItemDirty(int virtualDecoIdx)
 		{
 			_anyItemDirty = true;
+			_trackedVersionBumps++;
+			if (virtualDecoIdx < 0)
+			{
+				_untrackedDirty = true;
+				return;
+			}
+			if (virtualDecoIdx >= _itemDirty.Length)
+			{
+				int n = Math.Max(virtualDecoIdx + 1, Math.Max(64, _itemDirty.Length * 2));
+				Array.Resize(ref _itemDirty, n);
+			}
+			if (_itemDirty[virtualDecoIdx] == 0)
+			{
+				_itemDirty[virtualDecoIdx] = 1;
+				_dirtyItems.Add(virtualDecoIdx);
+			}
+		}
+
+		private static bool IsItemDirty(int idx) => (uint)idx < (uint)_itemDirty.Length && _itemDirty[idx] != 0;
+
+		private static void ClearItemDirty()
+		{
+			for (int i = 0; i < _dirtyItems.Count; i++)
+			{
+				int idx = _dirtyItems[i];
+				if ((uint)idx < (uint)_itemDirty.Length) _itemDirty[idx] = 0;
+			}
+			_dirtyItems.Clear();
+			_trackedVersionBumps = 0;
+			_untrackedDirty = false;
 		}
 
 		private static Shader GetSpriteShader()
@@ -227,6 +289,8 @@ namespace Iridium.Patches.Optimizer
 			float uvMaxY = tr.yMax / texH;
 
 			var bounds = sprite.bounds;
+			float fullHalfW = bounds.extents.x, fullHalfH = bounds.extents.y;
+			float fullOffX = bounds.center.x, fullOffY = bounds.center.y;
 			float halfW = bounds.extents.x;
 			float halfH = bounds.extents.y;
 			float trimOffX = bounds.center.x;
@@ -283,15 +347,30 @@ namespace Iridium.Patches.Optimizer
 				hideFlags = HideFlags.HideAndDontSave
 			};
 
+			// Sub-quads can come from the shared layout cache; atlas packing rewrites their UVs,
+			// so give this slot its own copy (the same texture may get a smoothed and an unsmoothed slot).
+			if (subQuads != null) subQuads = (SubQuad[])subQuads.Clone();
+
+			bool point = !smoothing;
 			int atlasPageId = -1;
-			if (smoothing && key.RectW > 0 && key.RectH > 0 && key.RectW <= MaxAtlasDim && key.RectH <= MaxAtlasDim)
+			RenderTexture? ownedTexture = null;
+			if (key.RectW > 0 && key.RectH > 0 && key.RectW <= MaxAtlasDim && key.RectH <= MaxAtlasDim)
 			{
-				if (TryPackIntoAtlas(tex, key.RectX, key.RectY, key.RectW, key.RectH, texW, texH, isOpaque,
+				if (TryPackIntoAtlas(tex, key.RectX, key.RectY, key.RectW, key.RectH, texW, texH, isOpaque, point,
 					ref uvMinX, ref uvMinY, ref uvMaxX, ref uvMaxY, subQuads, out int packedPageId))
 				{
 					atlasPageId = packedPageId;
 					_atlasedSlotCount++;
 				}
+			}
+			if (point && atlasPageId < 0)
+			{
+				// Too large for a page (or pages full): sample a point-filtered copy instead of the
+				// shared bilinear texture, matching vanilla's point sampling.
+				ownedTexture = TryMakePointCopy(tex, key.RectX, key.RectY, key.RectW, key.RectH, texW, texH,
+					ref uvMinX, ref uvMinY, ref uvMaxX, ref uvMaxY, subQuads);
+				if (ownedTexture != null)
+					mat.mainTexture = ownedTexture;
 			}
 
 			if (hasOpaqueCore) _opaqueCoreSlotCount++;
@@ -317,7 +396,12 @@ namespace Iridium.Patches.Optimizer
 				CoreHalfH = coreHalfH,
 				CoreOffX = coreOffX,
 				CoreOffY = coreOffY,
-				AtlasPageId = atlasPageId
+				AtlasPageId = atlasPageId,
+				FullHalfW = fullHalfW,
+				FullHalfH = fullHalfH,
+				FullOffX = fullOffX,
+				FullOffY = fullOffY,
+				OwnedTexture = ownedTexture
 			});
 			_slotMap[key] = id;
 			return id;
@@ -332,7 +416,7 @@ namespace Iridium.Patches.Optimizer
 			return true;
 		}
 
-		private static AtlasPage? AllocateAtlasRect(int w, int h, out int rx, out int ry, out int pageIdx)
+		private static AtlasPage? AllocateAtlasRect(int w, int h, bool point, out int rx, out int ry, out int pageIdx)
 		{
 			int pw = w + AtlasPadding * 2;
 			int ph = h + AtlasPadding * 2;
@@ -345,6 +429,7 @@ namespace Iridium.Patches.Optimizer
 			for (int i = 0; i < _atlasPages.Count; i++)
 			{
 				var p = _atlasPages[i];
+				if (p.Point != point) continue;
 				for (int si = 0; si < p.Shelves.Count; si++)
 				{
 					var sh = p.Shelves[si];
@@ -374,6 +459,7 @@ namespace Iridium.Patches.Optimizer
 			for (int i = 0; i < _atlasPages.Count; i++)
 			{
 				var p = _atlasPages[i];
+				if (p.Point != point) continue;
 				if (p.UsedY + ph <= AtlasPageSize)
 				{
 					var ns = new AtlasShelf { Y = p.UsedY, Height = ph, UsedX = pw };
@@ -396,7 +482,7 @@ namespace Iridium.Patches.Optimizer
 			var rt = new RenderTexture(AtlasPageSize, AtlasPageSize, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
 			{
 				hideFlags = HideFlags.HideAndDontSave,
-				filterMode = FilterMode.Bilinear,
+				filterMode = point ? FilterMode.Point : FilterMode.Bilinear,
 				wrapMode = TextureWrapMode.Clamp,
 				useMipMap = false,
 				autoGenerateMips = false
@@ -412,7 +498,7 @@ namespace Iridium.Patches.Optimizer
 				mainTexture = rt,
 				hideFlags = HideFlags.HideAndDontSave
 			};
-			var np = new AtlasPage { RT = rt, Material = mat };
+			var np = new AtlasPage { RT = rt, Material = mat, Point = point };
 			var firstShelf = new AtlasShelf { Y = 0, Height = ph, UsedX = pw };
 			np.Shelves.Add(firstShelf);
 			np.UsedY = ph;
@@ -426,7 +512,7 @@ namespace Iridium.Patches.Optimizer
 
 		private static bool TryPackIntoAtlas(
 			Texture2D tex, int rectX, int rectY, int rectW, int rectH,
-			float texW, float texH, bool isOpaque,
+			float texW, float texH, bool isOpaque, bool point,
 			ref float uvMinX, ref float uvMinY, ref float uvMaxX, ref float uvMaxY,
 			SubQuad[]? subQuads, out int pageIdx)
 		{
@@ -435,7 +521,7 @@ namespace Iridium.Patches.Optimizer
 			if (rectX < 0 || rectY < 0 || rectX + rectW > tex.width || rectY + rectH > tex.height)
 				return false;
 
-			var page = AllocateAtlasRect(rectW, rectH, out int rx, out int ry, out int pIdx);
+			var page = AllocateAtlasRect(rectW, rectH, point, out int rx, out int ry, out int pIdx);
 			if (page == null) return false;
 
 			float srcU0 = rectX / texW;
@@ -468,7 +554,8 @@ namespace Iridium.Patches.Optimizer
 			}
 
 			float invPage = 1f / AtlasPageSize;
-			float inset = (rectW >= 2 && rectH >= 2) ? 0.5f * invPage : 0f;
+			// The half-texel inset only guards bilinear edge bleed; point pages sample exact texels.
+			float inset = (!point && rectW >= 2 && rectH >= 2) ? 0.5f * invPage : 0f;
 			float dstU0 = rx * invPage + inset;
 			float dstV0 = ry * invPage + inset;
 			float dstUW = Math.Max(0f, rectW * invPage - inset * 2f);
@@ -492,6 +579,93 @@ namespace Iridium.Patches.Optimizer
 
 			pageIdx = pIdx;
 			return true;
+		}
+
+		/// <summary>Copies a sprite rect 1:1 into its own point-filtered RenderTexture and remaps the
+		/// slot UVs onto it. Returns null (bilinear fallback) when it cannot be copied.</summary>
+		private static RenderTexture? TryMakePointCopy(
+			Texture2D tex, int rectX, int rectY, int rectW, int rectH, float texW, float texH,
+			ref float uvMinX, ref float uvMinY, ref float uvMaxX, ref float uvMaxY, SubQuad[]? subQuads)
+		{
+			// No size limit of our own: a rect the device cannot allocate fails Create() below.
+			if (rectW <= 0 || rectH <= 0) return null;
+			if (rectX < 0 || rectY < 0 || rectX + rectW > tex.width || rectY + rectH > tex.height) return null;
+			if (!EnsureBlitMaterial()) return null;
+
+			var rt = new RenderTexture(rectW, rectH, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
+			{
+				hideFlags = HideFlags.HideAndDontSave,
+				filterMode = FilterMode.Point,
+				wrapMode = TextureWrapMode.Clamp,
+				useMipMap = false,
+				autoGenerateMips = false
+			};
+			// The device can refuse the allocation: keep the bilinear fallback instead of an empty texture.
+			if (!rt.Create())
+			{
+				UnityEngine.Object.Destroy(rt);
+				return null;
+			}
+
+			float srcU0 = rectX / texW;
+			float srcV0 = rectY / texH;
+			float srcU1 = (rectX + rectW) / texW;
+			float srcV1 = (rectY + rectH) / texH;
+
+			bool ok = false;
+			var prev = RenderTexture.active;
+			bool pushed = false;
+			try
+			{
+				RenderTexture.active = rt;
+				GL.Clear(false, true, new Color(0f, 0f, 0f, 0f));
+				GL.PushMatrix();
+				pushed = true;
+				GL.LoadPixelMatrix(0, rectW, 0, rectH);
+				_blitMat!.mainTexture = tex;
+				_blitMat.SetPass(0);
+				GL.Begin(GL.QUADS);
+				GL.TexCoord2(srcU0, srcV0); GL.Vertex3(0f, 0f, 0f);
+				GL.TexCoord2(srcU0, srcV1); GL.Vertex3(0f, rectH, 0f);
+				GL.TexCoord2(srcU1, srcV1); GL.Vertex3(rectW, rectH, 0f);
+				GL.TexCoord2(srcU1, srcV0); GL.Vertex3(rectW, 0f, 0f);
+				GL.End();
+				ok = true;
+			}
+			catch
+			{
+			}
+			finally
+			{
+				// Always hand the previous render target and a balanced matrix stack back to Unity.
+				if (pushed) GL.PopMatrix();
+				RenderTexture.active = prev;
+			}
+
+			if (!ok)
+			{
+				rt.Release();
+				UnityEngine.Object.Destroy(rt);
+				return null;
+			}
+
+			float srcUW = Math.Max(1e-6f, srcU1 - srcU0);
+			float srcVH = Math.Max(1e-6f, srcV1 - srcV0);
+			uvMinX = (uvMinX - srcU0) / srcUW;
+			uvMinY = (uvMinY - srcV0) / srcVH;
+			uvMaxX = (uvMaxX - srcU0) / srcUW;
+			uvMaxY = (uvMaxY - srcV0) / srcVH;
+			if (subQuads != null)
+			{
+				for (int i = 0; i < subQuads.Length; i++)
+				{
+					subQuads[i].UvMinX = (subQuads[i].UvMinX - srcU0) / srcUW;
+					subQuads[i].UvMinY = (subQuads[i].UvMinY - srcV0) / srcVH;
+					subQuads[i].UvMaxX = (subQuads[i].UvMaxX - srcU0) / srcUW;
+					subQuads[i].UvMaxY = (subQuads[i].UvMaxY - srcV0) / srcVH;
+				}
+			}
+			return rt;
 		}
 
 		private static void TryAlphaTrim(
@@ -1024,22 +1198,103 @@ namespace Iridium.Patches.Optimizer
 
 		private static int FlushBatch(
 			int batchIdx, int layer, int sortingOrder, int matKey, Material mat,
-			int packed, in QuadCameraParams camParams,
+			int packed, bool isStatic, int firstMember, int lastMember, bool runDirty,
+			in QuadCameraParams camParams,
 			ref bool usedNativeAny, ref int totalDrawn)
 		{
 			if (packed <= 0) return batchIdx;
 
-			int written = 0;
-			long t0 = Stopwatch.GetTimestamp();
-			written = QuadBatchKernel.Build(_inBuf, packed, in camParams, _vertsBuf, _uvsBuf, _colsBuf, packed, out bool usedNative);
-			long t1 = Stopwatch.GetTimestamp();
-			_profKernelMs += (t1 - t0) * 1000.0 / Stopwatch.Frequency;
-			if (usedNative) usedNativeAny = true;
-			if (written <= 0) return batchIdx;
-
+			// Every run owns exactly one pooled batch (even when nothing survives culling), so a
+			// run keeps its batch index across camera-only frames and a static mesh can be reused.
 			var batch = AcquireBatch(batchIdx);
 			var mesh = batch.Mesh!;
 			var mr = batch.Renderer!;
+
+			if (_incrementalFrame && !runDirty && batch.Valid
+				&& (batch.CamIndependent
+					? (camParams.ViewMinX >= batch.BuiltMinX && camParams.ViewMinY >= batch.BuiltMinY
+						&& camParams.ViewMaxX <= batch.BuiltMaxX && camParams.ViewMaxY <= batch.BuiltMaxY)
+					: !_frameCamChanged)
+				&& batch.CamIndependent == isStatic
+				&& batch.LastPacked == packed && batch.LastMatKey == matKey
+				&& batch.LastLayer == layer && batch.LastOrder == sortingOrder
+				&& batch.LastFirstMember == firstMember && batch.LastLastMember == lastMember)
+			{
+				_profReusedBatches++;
+				totalDrawn += batch.LastQuadCount;
+				return batchIdx + 1;
+			}
+
+			QuadCameraParams buildCam = camParams;
+			float builtMinX = float.NegativeInfinity, builtMinY = float.NegativeInfinity;
+			float builtMaxX = float.PositiveInfinity, builtMaxY = float.PositiveInfinity;
+			if (isStatic)
+			{
+				// Nothing in a static run moves with the camera. Cull it against a padded view so a
+				// level-wide run does not upload every off-screen quad, and reuse the mesh until the
+				// camera view leaves that padded rect.
+				if (TryComputeRunBounds(packed, out float bMinX, out float bMinY, out float bMaxX, out float bMaxY))
+				{
+					float padX = (camParams.ViewMaxX - camParams.ViewMinX) * StaticViewPad;
+					float padY = (camParams.ViewMaxY - camParams.ViewMinY) * StaticViewPad;
+					buildCam.ViewMinX = camParams.ViewMinX - padX;
+					buildCam.ViewMinY = camParams.ViewMinY - padY;
+					buildCam.ViewMaxX = camParams.ViewMaxX + padX;
+					buildCam.ViewMaxY = camParams.ViewMaxY + padY;
+					if (bMinX >= buildCam.ViewMinX && bMinY >= buildCam.ViewMinY
+						&& bMaxX <= buildCam.ViewMaxX && bMaxY <= buildCam.ViewMaxY)
+					{
+						// Whole run inside: nothing culled, valid for any camera.
+					}
+					else
+					{
+						builtMinX = buildCam.ViewMinX;
+						builtMinY = buildCam.ViewMinY;
+						builtMaxX = buildCam.ViewMaxX;
+						builtMaxY = buildCam.ViewMaxY;
+					}
+				}
+				else
+				{
+					isStatic = false;
+				}
+			}
+
+			int written = 0;
+			long t0 = Stopwatch.GetTimestamp();
+			written = QuadBatchKernel.Build(_inBuf, packed, in buildCam, _vertsBuf, _uvsBuf, _colsBuf, packed, out bool usedNative);
+			long t1 = Stopwatch.GetTimestamp();
+			_profKernelMs += (t1 - t0) * 1000.0 / Stopwatch.Frequency;
+			if (usedNative) usedNativeAny = true;
+
+			batch.Valid = true;
+			batch.CamIndependent = isStatic;
+			batch.BuiltMinX = builtMinX;
+			batch.BuiltMinY = builtMinY;
+			batch.BuiltMaxX = builtMaxX;
+			batch.BuiltMaxY = builtMaxY;
+			batch.LastPacked = packed;
+			batch.LastFirstMember = firstMember;
+			batch.LastLastMember = lastMember;
+			if (written <= 0)
+			{
+				if (mr.enabled) mr.enabled = false;
+				batch.LastQuadCount = 0;
+				batch.LastMatKey = matKey;
+				if (batch.LastLayer != layer)
+				{
+					batch.GO!.layer = layer;
+					mr.sortingLayerName = layer == 9 ? "Bg" : "Default";
+					batch.LastLayer = layer;
+				}
+				if (batch.LastOrder != sortingOrder)
+				{
+					mr.sortingOrder = sortingOrder;
+					batch.LastOrder = sortingOrder;
+				}
+				mr.sharedMaterial = mat;
+				return batchIdx + 1;
+			}
 
 			long t2 = Stopwatch.GetTimestamp();
 			int vertCount = written * 4;
@@ -1093,6 +1348,34 @@ namespace Iridium.Patches.Optimizer
 			return batchIdx + 1;
 		}
 
+		// Padding (fraction of the view size, per side) a static run is culled with.
+		private const float StaticViewPad = 0.25f;
+
+		/// <summary>Conservative world AABB of the packed run, for camera-independent items only
+		/// (world position = pos + parallax offset; corners bounded by the rotation-free radius).</summary>
+		private static bool TryComputeRunBounds(int packed, out float minX, out float minY, out float maxX, out float maxY)
+		{
+			minX = minY = float.MaxValue;
+			maxX = maxY = float.MinValue;
+			for (int i = 0; i < packed; i++)
+			{
+				ref var q = ref _inBuf[i];
+				float wx = q.PosX + q.ParallaxOffX;
+				float wy = q.PosY + q.ParallaxOffY;
+				float rx = (Math.Abs(q.PivotX + q.TrimOffX) + Math.Abs(q.HalfW)) * Math.Abs(q.ScaleX);
+				float ry = (Math.Abs(q.PivotY + q.TrimOffY) + Math.Abs(q.HalfH)) * Math.Abs(q.ScaleY);
+				float r = (float)Math.Sqrt(rx * rx + ry * ry);
+				if (float.IsNaN(wx) || float.IsNaN(wy) || float.IsNaN(r) || float.IsInfinity(r)
+					|| float.IsInfinity(wx) || float.IsInfinity(wy))
+					return false;
+				if (wx - r < minX) minX = wx - r;
+				if (wy - r < minY) minY = wy - r;
+				if (wx + r > maxX) maxX = wx + r;
+				if (wy + r > maxY) maxY = wy + r;
+			}
+			return packed > 0;
+		}
+
 		private static int RenderLayer(
 			int layer, List<int> members, List<int> vanillaOrders,
 			VirtualDecoStore store, in QuadCameraParams camParams,
@@ -1112,29 +1395,55 @@ namespace Iridium.Patches.Optimizer
 			int curMatKey = int.MinValue;
 			Material? curMat = null;
 			int curOrder = 0;
+			bool curStatic = false;
+			int curFirst = -1, curLast = -1;
+			bool curDirty = false;
+			// A dirty member that is skipped (hidden) before any run is open dirties the next run.
+			bool pendingDirty = false;
 
 			for (int mi = 0; mi < mCount; mi++)
 			{
 				int idx = members[mi];
 				ref var s = ref states[idx];
+				bool itemDirty = IsItemDirty(idx);
 				if (s.Hydrated != 0 || s.Visible == 0)
+				{
+					if (itemDirty) { if (packed > 0) curDirty = true; else pendingDirty = true; }
 					continue;
+				}
 
 				float alpha = s.ColorA * s.Opacity;
 				if (alpha <= 0.0005f)
+				{
+					if (itemDirty) { if (packed > 0) curDirty = true; else pendingDirty = true; }
 					continue;
+				}
 
 				ref var m = ref metas[idx];
 				int slotId = s.TextureSlot == -1 ? m.TextureSlotId : s.TextureSlot;
 				if ((uint)slotId >= (uint)_slots.Count)
+				{
+					if (itemDirty) { if (packed > 0) curDirty = true; else pendingDirty = true; }
 					continue;
+				}
 
 				var slot = _slots[slotId];
 				var subQuads = slot.SubQuads;
-				int needed = subQuads != null ? subQuads.Length : 1;
+				int tileX = m.TileX > 1 ? m.TileX : 1;
+				int tileY = m.TileY > 1 ? m.TileY : 1;
+				bool tiled = tileX > 1 || tileY > 1;
+				// Many cells x alpha sub-quads could overflow one batch (up to 64 x 256): draw each
+				// cell as its trimmed main quad instead of truncating the decoration.
+				if (tiled && subQuads != null && subQuads.Length * tileX * tileY > MaxTiledQuads)
+					subQuads = null;
+				int needed = (subQuads != null ? subQuads.Length : 1) * tileX * tileY;
 				int order = -s.Depth;
 				int matKey = slot.AtlasPageId >= 0 ? slot.AtlasPageId : -(slotId + 1);
 				Material mat = slot.AtlasPageId >= 0 ? _atlasPages[slot.AtlasPageId].Material : slot.Material;
+				bool isStatic = m.PlacementType != VirtualPlacement.Camera
+					&& m.PlacementType != VirtualPlacement.CameraAspect
+					&& m.ParallaxX == 0f && m.ParallaxY == 0f
+					&& m.LockRotation == 0 && m.LockScale == 0;
 
 				// Check if a vanilla decoration's sortingOrder sits between the previous quad and this one.
 				bool crossedVanilla = false;
@@ -1148,10 +1457,10 @@ namespace Iridium.Patches.Optimizer
 					}
 				}
 
-				if (packed > 0 && (matKey != curMatKey || crossedVanilla || packed + needed > MaxPackedQuads))
+				if (packed > 0 && (matKey != curMatKey || isStatic != curStatic || crossedVanilla || packed + needed > MaxPackedQuads))
 				{
 					totalPacked += packed;
-					batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, in camParams, ref usedNativeAny, ref totalDrawn);
+					batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, curStatic, curFirst, curLast, curDirty, in camParams, ref usedNativeAny, ref totalDrawn);
 					packed = 0;
 				}
 
@@ -1160,7 +1469,13 @@ namespace Iridium.Patches.Optimizer
 					curMatKey = matKey;
 					curMat = mat;
 					curOrder = order;
+					curStatic = isStatic;
+					curFirst = mi;
+					curDirty = pendingDirty;
+					pendingDirty = false;
 				}
+				curLast = mi;
+				if (itemDirty) curDirty = true;
 
 				float trueSX = m.ScaleMultiplier * m.TexScaleMultX;
 				float trueSY = m.ScaleMultiplier * m.TexScaleMultY;
@@ -1212,7 +1527,7 @@ namespace Iridium.Patches.Optimizer
 
 				// Emit a non-rendered opaque core occluder immediately BEFORE the feathered sprite
 				// so it culls earlier quads behind it without ever culling its own visible quad.
-				if (!slot.IsOpaque && slot.HasOpaqueCore && a == 255 && packed + needed + 1 <= MaxPackedQuads)
+				if (!tiled && !slot.IsOpaque && slot.HasOpaqueCore && a == 255 && packed + needed + 1 <= MaxPackedQuads)
 				{
 					_inBuf[packed++] = new VirtualQuadInput
 					{
@@ -1236,6 +1551,32 @@ namespace Iridium.Patches.Optimizer
 						ColorRgba = rgba,
 						Flags = flags | QuadBuildFlags.FullyOpaque | QuadBuildFlags.OccluderOnly
 					};
+				}
+
+				if (tiled)
+				{
+					var template = new VirtualQuadInput
+					{
+						PosX = posX,
+						PosY = posY,
+						PivotX = pivotX,
+						PivotY = pivotY,
+						StartPosX = startPosX,
+						StartPosY = startPosY,
+						RotDeg = rotDeg,
+						ScaleX = scaleX,
+						ScaleY = scaleY,
+						ParallaxX = parallaxX,
+						ParallaxY = parallaxY,
+						ParallaxOffX = parallaxOffX,
+						ParallaxOffY = parallaxOffY,
+						ZOrder = 0f,
+						ColorRgba = rgba,
+						// Cells are not the full texture: never let them act as opaque occluders.
+						Flags = flags & ~QuadBuildFlags.FullyOpaque
+					};
+					packed = EmitTiledQuads(slot, subQuads, in template, tileX, tileY, ratioX, ratioY, packed);
+					continue;
 				}
 
 				if (subQuads == null)
@@ -1307,9 +1648,57 @@ namespace Iridium.Patches.Optimizer
 			if (packed > 0)
 			{
 				totalPacked += packed;
-				batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, in camParams, ref usedNativeAny, ref totalDrawn);
+				batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, curStatic, curFirst, curLast, curDirty, in camParams, ref usedNativeAny, ref totalDrawn);
 			}
 			return batchIdx;
+		}
+
+		/// <summary>Vanilla integer tiling (shader UV * tile inside the untiled quad): emit one scaled copy
+		/// of the slot layout (main quad or alpha-trim sub-quads) per cell, so atlas pages need no repeat wrap.</summary>
+		private const int MaxTiledQuads = 4096;
+
+		private static int EmitTiledQuads(TextureSlot slot, SubQuad[]? subQuads, in VirtualQuadInput template, int tileX, int tileY,
+			float ratioX, float ratioY, int packed)
+		{
+			float invTx = 1f / tileX, invTy = 1f / tileY;
+			float cellW = slot.FullHalfW * 2f * invTx;
+			float cellH = slot.FullHalfH * 2f * invTy;
+			for (int ty = 0; ty < tileY; ty++)
+			{
+				float cellCy = slot.FullOffY - slot.FullHalfH + (ty + 0.5f) * cellH;
+				for (int tx = 0; tx < tileX; tx++)
+				{
+					float cellCx = slot.FullOffX - slot.FullHalfW + (tx + 0.5f) * cellW;
+					if (subQuads == null)
+					{
+						if (packed >= MaxPackedQuads) return packed;
+						var q = template;
+						q.HalfW = slot.HalfW * invTx * ratioX;
+						q.HalfH = slot.HalfH * invTy * ratioY;
+						q.TrimOffX = (cellCx + (slot.TrimOffX - slot.FullOffX) * invTx) * ratioX;
+						q.TrimOffY = (cellCy + (slot.TrimOffY - slot.FullOffY) * invTy) * ratioY;
+						q.UvMinX = slot.UvMinX; q.UvMinY = slot.UvMinY;
+						q.UvMaxX = slot.UvMaxX; q.UvMaxY = slot.UvMaxY;
+						_inBuf[packed++] = q;
+					}
+					else
+					{
+						for (int qi = 0; qi < subQuads.Length && packed < MaxPackedQuads; qi++)
+						{
+							ref var sq = ref subQuads[qi];
+							var q = template;
+							q.HalfW = sq.HalfW * invTx * ratioX;
+							q.HalfH = sq.HalfH * invTy * ratioY;
+							q.TrimOffX = (cellCx + (sq.TrimOffX - slot.FullOffX) * invTx) * ratioX;
+							q.TrimOffY = (cellCy + (sq.TrimOffY - slot.FullOffY) * invTy) * ratioY;
+							q.UvMinX = sq.UvMinX; q.UvMinY = sq.UvMinY;
+							q.UvMaxX = sq.UvMaxX; q.UvMaxY = sq.UvMaxY;
+							_inBuf[packed++] = q;
+						}
+					}
+				}
+			}
+			return packed;
 		}
 
 		private static double _profAccumMs, _profMaxMs;
@@ -1421,6 +1810,12 @@ namespace Iridium.Patches.Optimizer
 				return;
 			}
 
+			// Incremental when every store change since the last build is a tracked per-item change:
+			// clean runs keep their meshes, and static runs keep them even though the camera moved.
+			_incrementalFrame = _hasLastFrameParams && !_structuralDirty && !_untrackedDirty
+				&& store.Version == unchecked(_lastStoreVersion + _trackedVersionBumps);
+			_frameCamChanged = camChanged;
+
 			if (_structuralDirty)
 				RebuildSortedMembers(store);
 
@@ -1444,9 +1839,11 @@ namespace Iridium.Patches.Optimizer
 					if (b.Renderer != null && b.Renderer.enabled)
 						b.Renderer.enabled = false;
 					b.LastQuadCount = 0;
+					b.Valid = false;
 				}
 			}
 			_activeBatchCount = batchIdx;
+			ClearItemDirty();
 
 			LastDrawnQuads = totalDrawn;
 			LastUsedNative = usedNativeAny;
@@ -1484,9 +1881,10 @@ namespace Iridium.Patches.Optimizer
 				double avgK = _profKernelMs * invF;
 				double avgU = _profUploadMs * invF;
 				double avgP = Math.Max(0.0, avgTotal - avgK - avgU);
-				Main.Logger?.Log($"[VirtualDeco] perf frames={_profFrames} avgMs={avgTotal:F2} (pack={avgP:F2} kern={avgK:F2} upl={avgU:F2}) maxMs={_profMaxMs:F2} packedQ={_profPackedQuads / _profFrames} drawnQ={_profDrawnQuads / _profFrames} batches={_activeBatchCount} atlasPages={_atlasPages.Count} atlased={_atlasedSlotCount}/{_slots.Count} occCore={_opaqueCoreSlotCount} cfp={cfpEnabled} depthMode={cam.depthTextureMode}");
+				Main.Logger?.Log($"[VirtualDeco] perf frames={_profFrames} avgMs={avgTotal:F2} (pack={avgP:F2} kern={avgK:F2} upl={avgU:F2}) maxMs={_profMaxMs:F2} packedQ={_profPackedQuads / _profFrames} drawnQ={_profDrawnQuads / _profFrames} batches={_activeBatchCount} reusedBatches={_profReusedBatches / _profFrames} atlasPages={_atlasPages.Count} atlased={_atlasedSlotCount}/{_slots.Count} occCore={_opaqueCoreSlotCount} cfp={cfpEnabled} depthMode={cam.depthTextureMode}");
 				_profAccumMs = _profMaxMs = _profPackMs = _profKernelMs = _profUploadMs = 0;
 				_profPackedQuads = _profDrawnQuads = 0;
+				_profReusedBatches = 0;
 				_profFrames = 0;
 			}
 
@@ -1632,6 +2030,8 @@ namespace Iridium.Patches.Optimizer
 			}
 			_batchPool.Clear();
 			_activeBatchCount = 0;
+			ClearItemDirty();
+			_untrackedDirty = true;
 			_layerMembersBg.Clear();
 			_layerMembersDefault.Clear();
 			_vanillaOrdersBg.Clear();
@@ -1660,6 +2060,12 @@ namespace Iridium.Patches.Optimizer
 			{
 				if (_slots[i].Material != null)
 					UnityEngine.Object.Destroy(_slots[i].Material);
+				var owned = _slots[i].OwnedTexture;
+				if (owned != null)
+				{
+					owned.Release();
+					UnityEngine.Object.Destroy(owned);
+				}
 			}
 			_slots.Clear();
 			_slotMap.Clear();

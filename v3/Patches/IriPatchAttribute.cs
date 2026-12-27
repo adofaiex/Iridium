@@ -30,6 +30,13 @@ namespace Iridium.Patches
 		/// <summary>Active regardless of path, Pre/Condition and <see cref="RequireMethod"/>.</summary>
 		public bool AlwaysOn { get; set; } = false;
 
+		/// <summary>
+		/// Keep the patch applied while the current chart session has the custom playback engine
+		/// latched on, even after its settings condition turns false, so turning the option (or the
+		/// optimizer master switch) off mid-chart cannot unpatch the engine under live virtual state.
+		/// </summary>
+		public bool HoldDuringPlaybackSession { get; set; } = false;
+
 		/// <summary>Reflection gate: active only while "TypeName.MethodName" exists.</summary>
 		public string? RequireMethod { get; set; }
 

@@ -77,7 +77,16 @@ namespace Iridium.Patches.Optimizer
 		private static bool IsDesiredEnabled =>
 			Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.enableCustomPlaybackEngine;
 
-		internal static bool IsEngineActiveNow => IsDesiredEnabled && PlaybackSessionManager.IsSessionEngineActive;
+		// Follows the session latch only: a mid-chart toggle-off is deferred to the next chart load,
+		// so the live virtual decorations / compiled timeline keep running until then.
+		internal static bool IsEngineActiveNow => PlaybackSessionManager.IsSessionEngineActive;
+
+		/// <summary>Once the session no longer holds the engine, let a patch refresh drop the held patches.</summary>
+		private static void ReleaseHeldPatchesIfDisabled()
+		{
+			if (!IsDesiredEnabled && !PlaybackSessionManager.IsSessionEngineActive)
+				AsyncPatchManager.UpdateOptimizerPatchesAsync();
+		}
 
 		private static bool IsVirtualizationAllowed =>
 			PlaybackSessionManager.IsSessionEngineActive
@@ -94,11 +103,42 @@ namespace Iridium.Patches.Optimizer
 		{
 			if (!md.enabled) return false;
 			if (md.movementTypeUsed && md.movementType != DecPlacementType.LastPosition) return false;
-			if (md.parallaxUsed || md.parallaxOffsetUsed) return false;
+			if (md.parallaxUsed || HasParallaxOffsetChange(md)) return false;
 			if (md.originalSizeUsed) return false;
 			if (_cropPivotOffsetUsedField != null && _cropPivotOffsetUsedField.GetValue(md) is bool cpUsed && cpUsed) return false;
 			if (md.smoothingUsed || md.maskingTypeUsed || md.maskingTargetUsed) return false;
 			if (md.useMaskingDepthUsed || md.maskingFrontDepthUsed || md.maskingBackDepthUsed) return false;
+			return true;
+		}
+
+		// Vanilla ffxMoveDecorationsPlus applies parallaxOffset per component and skips NaN ones,
+		// so an enabled parallaxOffset of [null, null] (very common in charts) changes nothing and
+		// must not force the event's tags back to real GameObjects. (parallax itself is not
+		// skipped that way: vanilla tweens the whole multiplier, so it stays a hard blocker.)
+		private static bool HasParallaxOffsetChange(ffxMoveDecorationsPlus md)
+		{
+			return md.parallaxOffsetUsed
+				&& (!float.IsNaN(md.targetParallaxOffset.x) || !float.IsNaN(md.targetParallaxOffset.y));
+		}
+
+		private static bool IsParallaxOffsetEffective(LevelEvent ev)
+		{
+			if (!IsPropertyEnabled(ev, "parallaxOffset")) return false;
+			if (ev.TryGet<Vector2>("parallaxOffset", out var po))
+				return !float.IsNaN(po.x) || !float.IsNaN(po.y);
+			return true;
+		}
+
+		/// <summary>Integer AddDecoration tile counts the virtual renderer can draw as cells; anything else stays vanilla.</summary>
+		private static bool TryGetIntegerTile(Vector2 tile, out byte tileX, out byte tileY)
+		{
+			tileX = tileY = 1;
+			if (float.IsNaN(tile.x) || float.IsNaN(tile.y)) return false;
+			int tx = Mathf.RoundToInt(tile.x), ty = Mathf.RoundToInt(tile.y);
+			if (tx < 1 || ty < 1 || Mathf.Abs(tile.x - tx) > 1e-4f || Mathf.Abs(tile.y - ty) > 1e-4f) return false;
+			if (tx > 16 || ty > 16 || tx * ty > 64) return false;
+			tileX = (byte)tx;
+			tileY = (byte)ty;
 			return true;
 		}
 
@@ -120,7 +160,7 @@ namespace Iridium.Patches.Optimizer
 			if (IsPropertyEnabled(ev, "maskingFrontDepth")) return false;
 			if (IsPropertyEnabled(ev, "maskingBackDepth")) return false;
 			if (IsPropertyEnabled(ev, "parallax")) return false;
-			if (IsPropertyEnabled(ev, "parallaxOffset")) return false;
+			if (IsParallaxOffsetEffective(ev)) return false;
 			if (IsPropertyEnabled(ev, "relativeTo"))
 			{
 				if (ev.TryGet<DecPlacementType>("relativeTo", out var rel) && rel != DecPlacementType.LastPosition)
@@ -208,7 +248,8 @@ namespace Iridium.Patches.Optimizer
 			if (ev.TryGet<HitboxType>("hitbox", out var hb) && hb != HitboxType.None)
 				return false;
 
-			if (ev.TryGet<Vector2>("tile", out var tile) && tile != Vector2.one)
+			byte tileX = 1, tileY = 1;
+			if (ev.TryGet<Vector2>("tile", out var tile) && tile != Vector2.one && !TryGetIntegerTile(tile, out tileX, out tileY))
 				return false;
 
 			bool stickToFloor = false;
@@ -362,7 +403,9 @@ namespace Iridium.Patches.Optimizer
 				BaseVisible = (byte)(ev.visible ? 1 : 0),
 				LockRotation = (byte)(lockRot ? 1 : 0),
 				LockScale = (byte)(lockScale ? 1 : 0),
-				Smoothing = (byte)(smoothing ? 1 : 0)
+				Smoothing = (byte)(smoothing ? 1 : 0),
+				TileX = tileX,
+				TileY = tileY
 			};
 
 			_virtualDecoStore.Add(in meta, ev, tags);
@@ -1783,7 +1826,7 @@ namespace Iridium.Patches.Optimizer
 			decoSoA.ClearDirtyList();
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scnGame), nameof(scnGame.LoadAndPlayLevel))]
 		public static class SessionBeginPatch
 		{
@@ -1794,7 +1837,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scnGame), "LoadLevel")]
 		[HarmonyPriority(Priority.First)]
 		public static class LoadLevelSessionPatch
@@ -1808,10 +1851,11 @@ namespace Iridium.Patches.Optimizer
 				_vanillaRequiredTags.Clear();
 				ClearVirtualState();
 				PlaybackSessionManager.BeginSession(IsDesiredEnabled);
+				ReleaseHeldPatchesIfDisabled();
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scnGame), nameof(scnGame.UpdateDecorationObjects))]
 		[HarmonyPriority(Priority.First)]
 		public static class PreScanDecorationsPatch
@@ -1832,7 +1876,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.ClearDecorations))]
 		public static class VirtualClearDecorationsPatch
 		{
@@ -1843,7 +1887,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.CreateDecoration))]
 		public static class VirtualCreateDecorationPatch
 		{
@@ -1862,7 +1906,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.FinishUpdateDecorations))]
 		public static class VirtualFinishDecorationsPatch
 		{
@@ -1874,7 +1918,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.ResetDecorations))]
 		public static class VirtualResetDecorationsPatch
 		{
@@ -1889,7 +1933,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.GetDecoration), typeof(LevelEvent))]
 		public static class VirtualGetDecorationByEventPatch
 		{
@@ -1907,7 +1951,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch]
 		public static class VirtualGetTaggedDecorationsPatch
 		{
@@ -1934,7 +1978,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scrDecorationManager), "LateUpdate")]
 		public static class VirtualRenderLateUpdatePatch
 		{
@@ -1949,7 +1993,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scnGame), nameof(scnGame.Play))]
 		public static class CompileOnPlayPatch
 		{
@@ -1963,7 +2007,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(ffxMoveFloorPlus), nameof(ffxMoveFloorPlus.StartEffect))]
 		public static class SkipCompiledMoveFloorPatch
 		{
@@ -1976,7 +2020,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(ffxMoveDecorationsPlus), nameof(ffxMoveDecorationsPlus.StartEffect))]
 		public static class SkipCompiledMoveDecoPatch
 		{
@@ -2086,7 +2130,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scrController), "Update")]
 		public static class TickPlaybackPatch
 		{
@@ -2097,7 +2141,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scnGame), nameof(scnGame.ResetScene))]
 		public static class ResetPlaybackPatch
 		{
@@ -2124,7 +2168,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scnGame), "OnDestroy")]
 		public static class SessionEndPatch
 		{
@@ -2157,6 +2201,7 @@ namespace Iridium.Patches.Optimizer
 				_driverLogged = false;
 				_floors = null;
 				PlaybackSessionManager.EndSession();
+				ReleaseHeldPatchesIfDisabled();
 			}
 		}
 
@@ -2175,7 +2220,7 @@ namespace Iridium.Patches.Optimizer
 			return c != null ? c.sortingOrder : go.layer;
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.GetDecoration), new[] { typeof(int) })]
 		public static class VirtualGetDecorationByIndexPatch
 		{
@@ -2202,7 +2247,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.GetDecorationIndex))]
 		public static class VirtualGetDecorationIndexPatch
 		{
@@ -2229,7 +2274,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scnEditor), "UpdateEventVisibility")]
 		public static class VirtualUpdateEventVisibilityPatch
 		{
@@ -2252,7 +2297,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine")]
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scnEditor), "ObjectsAtMouse")]
 		public static class VirtualObjectsAtMousePatch
 		{

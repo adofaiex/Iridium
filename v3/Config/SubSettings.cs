@@ -115,6 +115,7 @@ namespace Iridium.Config
         public bool optimizeSpectrum = false;
         // 命中文本池按需分配：不再每关预建约 1400 个对象
         public bool optimizeHitTextPool = false;
+        public bool trimEngineLoop = true; // 游玩谱面时裁掉 PlayerLoop 中游戏用不到的子系统（XR/AR/3D 物理等）
     }
 
     public class UISettings
