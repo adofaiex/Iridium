@@ -32,6 +32,7 @@ namespace Iridium.Patches
 			.WithChild("onBeat", new PatchNode())
 			.WithChild("spectrum", new PatchNode())
 			.WithChild("hitText", new PatchNode())
+			.WithChild("engineLoop", new PatchNode())
 			.WithChild("editorFloor", new PatchNode()
 				.WithChild("insert", new PatchNode()));
 

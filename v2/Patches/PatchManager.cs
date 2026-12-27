@@ -287,6 +287,10 @@ namespace Iridium.Patches
 
             var holdRendererCond = () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.optimizeHoldRenderer;
             _definitions.Add(new PatchDef(typeof(HoldRendererDirtyCheckPatch), holdRendererCond));
+
+            var engineLoopCond = () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.trimEngineLoop;
+            _definitions.Add(new PatchDef(typeof(EngineLoopTrimPatch), engineLoopCond));
+            _definitions.Add(new PatchDef(typeof(EngineLoopTrimPatch.EngineLoopRestoreOnDestroy), engineLoopCond));
             _definitions.Add(new PatchDef(typeof(LoadProfilerPatch.ApplyEventsProfiler), largeLoadCond));
 
             // Lazy top glow
@@ -460,7 +464,8 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
                 typeof(UndoMemoryCapPatch),
                 // Without this the engine toggle never (un)patched at runtime in v2; safe now that
                 // its condition holds the patches for a latched session.
-                typeof(CustomPlaybackEnginePatch)
+                typeof(CustomPlaybackEnginePatch),
+                typeof(EngineLoopTrimPatch)
             };
 
             foreach (var def in _definitions)

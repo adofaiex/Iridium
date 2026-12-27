@@ -14,7 +14,7 @@ namespace Iridium.Patches.Optimizer
 	/// the exact original loop on pause, editor exit or level unload. Physics2D, UI, video,
 	/// audio, coroutines and rendering stay untouched.
 	/// </summary>
-	[IriPatch(Path = "optimizer/engineLoop", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer")]
+	[IriPatch(Path = "optimizer/engineLoop", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,trimEngineLoop")]
 	[HarmonyPatch(typeof(scrDecorationManager), "LateUpdate")]
 	public static class EngineLoopTrimPatch
 	{
@@ -38,7 +38,8 @@ namespace Iridium.Patches.Optimizer
 		{
 			try
 			{
-				if (!Main.Settings.optimizer.enableOptimizer)
+				var opt = Main.Settings.optimizer;
+				if (!opt.enableOptimizer || !opt.trimEngineLoop)
 				{
 					Restore();
 					return;
@@ -108,14 +109,16 @@ namespace Iridium.Patches.Optimizer
 			Main.Logger?.Log($"[EngineLoop] trimmed {removed} unused PlayerLoop subsystem(s)");
 		}
 
-		private static void Restore()
+		/// <summary>Puts the original PlayerLoop back. Also called from the settings toggles, because
+		/// once the switch is off this patch is unloaded and its own postfix can no longer restore.</summary>
+		public static void Restore()
 		{
 			if (!_stripped || !_hasOriginal) return;
 			PlayerLoop.SetPlayerLoop(_originalLoop);
 			_stripped = false;
 		}
 
-		[IriPatch(Path = "optimizer/engineLoop", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer")]
+		[IriPatch(Path = "optimizer/engineLoop", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,trimEngineLoop")]
 		[HarmonyPatch(typeof(scnGame), "OnDestroy")]
 		public static class EngineLoopRestoreOnDestroy
 		{

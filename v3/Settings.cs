@@ -548,6 +548,7 @@ namespace Iridium
                     QualitySettings.shadows = ShadowQuality.All;
                     Modules.HitchGuard.ShaderWarmup.Reset();
                     Iridium.Patches.Optimizer.TileUpdateOptimizationPatch.RestorePrefabs();
+                    Iridium.Patches.Optimizer.EngineLoopTrimPatch.Restore();
                     AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 }
                 Save();
@@ -1002,6 +1003,15 @@ namespace Iridium
             {
                 bool value = obj is bool b ? b : false;
                 optimizer.optimizeHitTextPool = value;
+                AsyncPatchManager.UpdateOptimizerPatchesAsync();
+                Save();
+            });
+
+            Target.RegisterHandler("OnTrimEngineLoopToggled", (obj) =>
+            {
+                bool value = obj is bool b ? b : false;
+                optimizer.trimEngineLoop = value;
+                if (!value) Iridium.Patches.Optimizer.EngineLoopTrimPatch.Restore();
                 AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 Save();
             });

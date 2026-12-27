@@ -33,6 +33,7 @@
   "CustomPlaybackPendingReloadMsg": "Custom Playback Engine change will take effect on the next chart load.",
   "OptimizeDeathReset": "Optimize Restart After Fail",
   "OptimizeDecorationReset": "Optimize Decoration Reset",
+  "TrimEngineLoop": "Trim Unused Engine Loop",
   "SavedMemoryMsg": "Saved Memory: {0}MB",
   "SavedMemoryLog": "Optimized RAM: {0} MB",
   "MethodNotFound": "{0} method not found!",

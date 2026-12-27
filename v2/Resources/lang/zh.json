@@ -33,6 +33,7 @@
   "CustomPlaybackPendingReloadMsg": "自定义播放引擎的开关更改将在下次加载谱面时生效。",
   "OptimizeDeathReset": "失败重开复位优化",
   "OptimizeDecorationReset": "装饰物复位优化",
+  "TrimEngineLoop": "裁剪引擎空转循环",
   "SavedMemoryMsg": "已节省内存: {0}MB",
   "SavedMemoryLog": "已优化内存占用: {0} MB",
   "MethodNotFound": "找不到 {0} 方法！",
