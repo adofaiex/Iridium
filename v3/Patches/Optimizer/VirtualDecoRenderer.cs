@@ -593,28 +593,35 @@ namespace Iridium.Patches.Optimizer
 			if (rectX < 0 || rectY < 0 || rectX + rectW > tex.width || rectY + rectH > tex.height) return null;
 			if (!EnsureBlitMaterial()) return null;
 
-			RenderTexture? rt = null;
+			var rt = new RenderTexture(rectW, rectH, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
+			{
+				hideFlags = HideFlags.HideAndDontSave,
+				filterMode = FilterMode.Point,
+				wrapMode = TextureWrapMode.Clamp,
+				useMipMap = false,
+				autoGenerateMips = false
+			};
+			// The device can refuse the allocation: keep the bilinear fallback instead of an empty texture.
+			if (!rt.Create())
+			{
+				UnityEngine.Object.Destroy(rt);
+				return null;
+			}
+
+			float srcU0 = rectX / texW;
+			float srcV0 = rectY / texH;
+			float srcU1 = (rectX + rectW) / texW;
+			float srcV1 = (rectY + rectH) / texH;
+
+			bool ok = false;
+			var prev = RenderTexture.active;
+			bool pushed = false;
 			try
 			{
-				rt = new RenderTexture(rectW, rectH, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
-				{
-					hideFlags = HideFlags.HideAndDontSave,
-					filterMode = FilterMode.Point,
-					wrapMode = TextureWrapMode.Clamp,
-					useMipMap = false,
-					autoGenerateMips = false
-				};
-				rt.Create();
-
-				float srcU0 = rectX / texW;
-				float srcV0 = rectY / texH;
-				float srcU1 = (rectX + rectW) / texW;
-				float srcV1 = (rectY + rectH) / texH;
-
-				var prev = RenderTexture.active;
 				RenderTexture.active = rt;
 				GL.Clear(false, true, new Color(0f, 0f, 0f, 0f));
 				GL.PushMatrix();
+				pushed = true;
 				GL.LoadPixelMatrix(0, rectW, 0, rectH);
 				_blitMat!.mainTexture = tex;
 				_blitMat.SetPass(0);
@@ -624,36 +631,42 @@ namespace Iridium.Patches.Optimizer
 				GL.TexCoord2(srcU1, srcV1); GL.Vertex3(rectW, rectH, 0f);
 				GL.TexCoord2(srcU1, srcV0); GL.Vertex3(rectW, 0f, 0f);
 				GL.End();
-				GL.PopMatrix();
-				RenderTexture.active = prev;
-
-				float srcUW = Math.Max(1e-6f, srcU1 - srcU0);
-				float srcVH = Math.Max(1e-6f, srcV1 - srcV0);
-				uvMinX = (uvMinX - srcU0) / srcUW;
-				uvMinY = (uvMinY - srcV0) / srcVH;
-				uvMaxX = (uvMaxX - srcU0) / srcUW;
-				uvMaxY = (uvMaxY - srcV0) / srcVH;
-				if (subQuads != null)
-				{
-					for (int i = 0; i < subQuads.Length; i++)
-					{
-						subQuads[i].UvMinX = (subQuads[i].UvMinX - srcU0) / srcUW;
-						subQuads[i].UvMinY = (subQuads[i].UvMinY - srcV0) / srcVH;
-						subQuads[i].UvMaxX = (subQuads[i].UvMaxX - srcU0) / srcUW;
-						subQuads[i].UvMaxY = (subQuads[i].UvMaxY - srcV0) / srcVH;
-					}
-				}
-				return rt;
+				ok = true;
 			}
 			catch
 			{
-				if (rt != null)
-				{
-					rt.Release();
-					UnityEngine.Object.Destroy(rt);
-				}
+			}
+			finally
+			{
+				// Always hand the previous render target and a balanced matrix stack back to Unity.
+				if (pushed) GL.PopMatrix();
+				RenderTexture.active = prev;
+			}
+
+			if (!ok)
+			{
+				rt.Release();
+				UnityEngine.Object.Destroy(rt);
 				return null;
 			}
+
+			float srcUW = Math.Max(1e-6f, srcU1 - srcU0);
+			float srcVH = Math.Max(1e-6f, srcV1 - srcV0);
+			uvMinX = (uvMinX - srcU0) / srcUW;
+			uvMinY = (uvMinY - srcV0) / srcVH;
+			uvMaxX = (uvMaxX - srcU0) / srcUW;
+			uvMaxY = (uvMaxY - srcV0) / srcVH;
+			if (subQuads != null)
+			{
+				for (int i = 0; i < subQuads.Length; i++)
+				{
+					subQuads[i].UvMinX = (subQuads[i].UvMinX - srcU0) / srcUW;
+					subQuads[i].UvMinY = (subQuads[i].UvMinY - srcV0) / srcVH;
+					subQuads[i].UvMaxX = (subQuads[i].UvMaxX - srcU0) / srcUW;
+					subQuads[i].UvMaxY = (subQuads[i].UvMaxY - srcV0) / srcVH;
+				}
+			}
+			return rt;
 		}
 
 		private static void TryAlphaTrim(
