@@ -134,6 +134,14 @@ namespace Iridium.Patches.Optimizer
 			public int LastMatKey = int.MinValue;
 			public int LastLayer = -1;
 			public int LastOrder = int.MinValue;
+			// Run identity of the last build. A run whose members are unchanged reuses its mesh;
+			// a camera-independent run (world/tile placement, zero parallax, no camera locks)
+			// reuses it even when the camera moved.
+			public bool Valid;
+			public bool CamIndependent;
+			public int LastPacked;
+			public int LastFirstMember = -1;
+			public int LastLastMember = -1;
 		}
 
 		private struct LayoutInfo
@@ -163,6 +171,15 @@ namespace Iridium.Patches.Optimizer
 		private static Shader? _spriteShader;
 		private static bool _structuralDirty = true;
 		private static bool _anyItemDirty = true;
+		// Incremental frame: every change since the last build came through MarkItemDirty, so runs
+		// with no dirty member can keep their meshes (static runs even when the camera moved).
+		private static bool _incrementalFrame;
+		private static bool _frameCamChanged;
+		private static bool _untrackedDirty = true;
+		private static int _trackedVersionBumps;
+		private static byte[] _itemDirty = Array.Empty<byte>();
+		private static readonly List<int> _dirtyItems = new();
+		private static int _profReusedBatches;
 
 		// Reusable per-frame scratch buffers (zero GC after warm-up).
 		private static VirtualQuadInput[] _inBuf = Array.Empty<VirtualQuadInput>();
@@ -188,10 +205,41 @@ namespace Iridium.Patches.Optimizer
 			_anyItemDirty = true;
 		}
 
-		/// <summary>Marks that at least one virtual decoration changed for next RenderFrame.</summary>
+		/// <summary>Marks that at least one virtual decoration changed for next RenderFrame.
+		/// Called right after the store's ApplyChannel, which bumps the store version once.</summary>
 		public static void MarkItemDirty(int virtualDecoIdx)
 		{
 			_anyItemDirty = true;
+			_trackedVersionBumps++;
+			if (virtualDecoIdx < 0)
+			{
+				_untrackedDirty = true;
+				return;
+			}
+			if (virtualDecoIdx >= _itemDirty.Length)
+			{
+				int n = Math.Max(virtualDecoIdx + 1, Math.Max(64, _itemDirty.Length * 2));
+				Array.Resize(ref _itemDirty, n);
+			}
+			if (_itemDirty[virtualDecoIdx] == 0)
+			{
+				_itemDirty[virtualDecoIdx] = 1;
+				_dirtyItems.Add(virtualDecoIdx);
+			}
+		}
+
+		private static bool IsItemDirty(int idx) => (uint)idx < (uint)_itemDirty.Length && _itemDirty[idx] != 0;
+
+		private static void ClearItemDirty()
+		{
+			for (int i = 0; i < _dirtyItems.Count; i++)
+			{
+				int idx = _dirtyItems[i];
+				if ((uint)idx < (uint)_itemDirty.Length) _itemDirty[idx] = 0;
+			}
+			_dirtyItems.Clear();
+			_trackedVersionBumps = 0;
+			_untrackedDirty = false;
 		}
 
 		private static Shader GetSpriteShader()
@@ -1035,22 +1083,80 @@ namespace Iridium.Patches.Optimizer
 
 		private static int FlushBatch(
 			int batchIdx, int layer, int sortingOrder, int matKey, Material mat,
-			int packed, in QuadCameraParams camParams,
+			int packed, bool isStatic, int firstMember, int lastMember, bool runDirty,
+			in QuadCameraParams camParams,
 			ref bool usedNativeAny, ref int totalDrawn)
 		{
 			if (packed <= 0) return batchIdx;
 
-			int written = 0;
-			long t0 = Stopwatch.GetTimestamp();
-			written = QuadBatchKernel.Build(_inBuf, packed, in camParams, _vertsBuf, _uvsBuf, _colsBuf, packed, out bool usedNative);
-			long t1 = Stopwatch.GetTimestamp();
-			_profKernelMs += (t1 - t0) * 1000.0 / Stopwatch.Frequency;
-			if (usedNative) usedNativeAny = true;
-			if (written <= 0) return batchIdx;
-
+			// Every run owns exactly one pooled batch (even when nothing survives culling), so a
+			// run keeps its batch index across camera-only frames and a static mesh can be reused.
 			var batch = AcquireBatch(batchIdx);
 			var mesh = batch.Mesh!;
 			var mr = batch.Renderer!;
+
+			if (_incrementalFrame && !runDirty && batch.Valid
+				&& (batch.CamIndependent || !_frameCamChanged)
+				&& batch.CamIndependent == isStatic
+				&& batch.LastPacked == packed && batch.LastMatKey == matKey
+				&& batch.LastLayer == layer && batch.LastOrder == sortingOrder
+				&& batch.LastFirstMember == firstMember && batch.LastLastMember == lastMember)
+			{
+				_profReusedBatches++;
+				totalDrawn += batch.LastQuadCount;
+				return batchIdx + 1;
+			}
+
+			QuadCameraParams buildCam = camParams;
+			if (isStatic)
+			{
+				// Nothing in a static run moves with the camera: build it unculled (view rect covers
+				// the whole run) so the mesh is correct for any later camera position. Union with the
+				// real view keeps the opaque-occluder size threshold close to the on-screen one.
+				if (TryComputeRunBounds(packed, out float bMinX, out float bMinY, out float bMaxX, out float bMaxY))
+				{
+					buildCam.ViewMinX = Math.Min(camParams.ViewMinX, bMinX - 1f);
+					buildCam.ViewMinY = Math.Min(camParams.ViewMinY, bMinY - 1f);
+					buildCam.ViewMaxX = Math.Max(camParams.ViewMaxX, bMaxX + 1f);
+					buildCam.ViewMaxY = Math.Max(camParams.ViewMaxY, bMaxY + 1f);
+				}
+				else
+				{
+					isStatic = false;
+				}
+			}
+
+			int written = 0;
+			long t0 = Stopwatch.GetTimestamp();
+			written = QuadBatchKernel.Build(_inBuf, packed, in buildCam, _vertsBuf, _uvsBuf, _colsBuf, packed, out bool usedNative);
+			long t1 = Stopwatch.GetTimestamp();
+			_profKernelMs += (t1 - t0) * 1000.0 / Stopwatch.Frequency;
+			if (usedNative) usedNativeAny = true;
+
+			batch.Valid = true;
+			batch.CamIndependent = isStatic;
+			batch.LastPacked = packed;
+			batch.LastFirstMember = firstMember;
+			batch.LastLastMember = lastMember;
+			if (written <= 0)
+			{
+				if (mr.enabled) mr.enabled = false;
+				batch.LastQuadCount = 0;
+				batch.LastMatKey = matKey;
+				if (batch.LastLayer != layer)
+				{
+					batch.GO!.layer = layer;
+					mr.sortingLayerName = layer == 9 ? "Bg" : "Default";
+					batch.LastLayer = layer;
+				}
+				if (batch.LastOrder != sortingOrder)
+				{
+					mr.sortingOrder = sortingOrder;
+					batch.LastOrder = sortingOrder;
+				}
+				mr.sharedMaterial = mat;
+				return batchIdx + 1;
+			}
 
 			long t2 = Stopwatch.GetTimestamp();
 			int vertCount = written * 4;
@@ -1104,6 +1210,31 @@ namespace Iridium.Patches.Optimizer
 			return batchIdx + 1;
 		}
 
+		/// <summary>Conservative world AABB of the packed run, for camera-independent items only
+		/// (world position = pos + parallax offset; corners bounded by the rotation-free radius).</summary>
+		private static bool TryComputeRunBounds(int packed, out float minX, out float minY, out float maxX, out float maxY)
+		{
+			minX = minY = float.MaxValue;
+			maxX = maxY = float.MinValue;
+			for (int i = 0; i < packed; i++)
+			{
+				ref var q = ref _inBuf[i];
+				float wx = q.PosX + q.ParallaxOffX;
+				float wy = q.PosY + q.ParallaxOffY;
+				float rx = (Math.Abs(q.PivotX + q.TrimOffX) + Math.Abs(q.HalfW)) * Math.Abs(q.ScaleX);
+				float ry = (Math.Abs(q.PivotY + q.TrimOffY) + Math.Abs(q.HalfH)) * Math.Abs(q.ScaleY);
+				float r = (float)Math.Sqrt(rx * rx + ry * ry);
+				if (float.IsNaN(wx) || float.IsNaN(wy) || float.IsNaN(r) || float.IsInfinity(r)
+					|| float.IsInfinity(wx) || float.IsInfinity(wy))
+					return false;
+				if (wx - r < minX) minX = wx - r;
+				if (wy - r < minY) minY = wy - r;
+				if (wx + r > maxX) maxX = wx + r;
+				if (wy + r > maxY) maxY = wy + r;
+			}
+			return packed > 0;
+		}
+
 		private static int RenderLayer(
 			int layer, List<int> members, List<int> vanillaOrders,
 			VirtualDecoStore store, in QuadCameraParams camParams,
@@ -1123,22 +1254,37 @@ namespace Iridium.Patches.Optimizer
 			int curMatKey = int.MinValue;
 			Material? curMat = null;
 			int curOrder = 0;
+			bool curStatic = false;
+			int curFirst = -1, curLast = -1;
+			bool curDirty = false;
+			// A dirty member that is skipped (hidden) before any run is open dirties the next run.
+			bool pendingDirty = false;
 
 			for (int mi = 0; mi < mCount; mi++)
 			{
 				int idx = members[mi];
 				ref var s = ref states[idx];
+				bool itemDirty = IsItemDirty(idx);
 				if (s.Hydrated != 0 || s.Visible == 0)
+				{
+					if (itemDirty) { if (packed > 0) curDirty = true; else pendingDirty = true; }
 					continue;
+				}
 
 				float alpha = s.ColorA * s.Opacity;
 				if (alpha <= 0.0005f)
+				{
+					if (itemDirty) { if (packed > 0) curDirty = true; else pendingDirty = true; }
 					continue;
+				}
 
 				ref var m = ref metas[idx];
 				int slotId = s.TextureSlot == -1 ? m.TextureSlotId : s.TextureSlot;
 				if ((uint)slotId >= (uint)_slots.Count)
+				{
+					if (itemDirty) { if (packed > 0) curDirty = true; else pendingDirty = true; }
 					continue;
+				}
 
 				var slot = _slots[slotId];
 				var subQuads = slot.SubQuads;
@@ -1149,6 +1295,10 @@ namespace Iridium.Patches.Optimizer
 				int order = -s.Depth;
 				int matKey = slot.AtlasPageId >= 0 ? slot.AtlasPageId : -(slotId + 1);
 				Material mat = slot.AtlasPageId >= 0 ? _atlasPages[slot.AtlasPageId].Material : slot.Material;
+				bool isStatic = m.PlacementType != VirtualPlacement.Camera
+					&& m.PlacementType != VirtualPlacement.CameraAspect
+					&& m.ParallaxX == 0f && m.ParallaxY == 0f
+					&& m.LockRotation == 0 && m.LockScale == 0;
 
 				// Check if a vanilla decoration's sortingOrder sits between the previous quad and this one.
 				bool crossedVanilla = false;
@@ -1162,10 +1312,10 @@ namespace Iridium.Patches.Optimizer
 					}
 				}
 
-				if (packed > 0 && (matKey != curMatKey || crossedVanilla || packed + needed > MaxPackedQuads))
+				if (packed > 0 && (matKey != curMatKey || isStatic != curStatic || crossedVanilla || packed + needed > MaxPackedQuads))
 				{
 					totalPacked += packed;
-					batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, in camParams, ref usedNativeAny, ref totalDrawn);
+					batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, curStatic, curFirst, curLast, curDirty, in camParams, ref usedNativeAny, ref totalDrawn);
 					packed = 0;
 				}
 
@@ -1174,7 +1324,13 @@ namespace Iridium.Patches.Optimizer
 					curMatKey = matKey;
 					curMat = mat;
 					curOrder = order;
+					curStatic = isStatic;
+					curFirst = mi;
+					curDirty = pendingDirty;
+					pendingDirty = false;
 				}
+				curLast = mi;
+				if (itemDirty) curDirty = true;
 
 				float trueSX = m.ScaleMultiplier * m.TexScaleMultX;
 				float trueSY = m.ScaleMultiplier * m.TexScaleMultY;
@@ -1347,7 +1503,7 @@ namespace Iridium.Patches.Optimizer
 			if (packed > 0)
 			{
 				totalPacked += packed;
-				batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, in camParams, ref usedNativeAny, ref totalDrawn);
+				batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, curStatic, curFirst, curLast, curDirty, in camParams, ref usedNativeAny, ref totalDrawn);
 			}
 			return batchIdx;
 		}
@@ -1508,6 +1664,12 @@ namespace Iridium.Patches.Optimizer
 				return;
 			}
 
+			// Incremental when every store change since the last build is a tracked per-item change:
+			// clean runs keep their meshes, and static runs keep them even though the camera moved.
+			_incrementalFrame = _hasLastFrameParams && !_structuralDirty && !_untrackedDirty
+				&& store.Version == unchecked(_lastStoreVersion + _trackedVersionBumps);
+			_frameCamChanged = camChanged;
+
 			if (_structuralDirty)
 				RebuildSortedMembers(store);
 
@@ -1531,9 +1693,11 @@ namespace Iridium.Patches.Optimizer
 					if (b.Renderer != null && b.Renderer.enabled)
 						b.Renderer.enabled = false;
 					b.LastQuadCount = 0;
+					b.Valid = false;
 				}
 			}
 			_activeBatchCount = batchIdx;
+			ClearItemDirty();
 
 			LastDrawnQuads = totalDrawn;
 			LastUsedNative = usedNativeAny;
@@ -1571,9 +1735,10 @@ namespace Iridium.Patches.Optimizer
 				double avgK = _profKernelMs * invF;
 				double avgU = _profUploadMs * invF;
 				double avgP = Math.Max(0.0, avgTotal - avgK - avgU);
-				Main.Logger?.Log($"[VirtualDeco] perf frames={_profFrames} avgMs={avgTotal:F2} (pack={avgP:F2} kern={avgK:F2} upl={avgU:F2}) maxMs={_profMaxMs:F2} packedQ={_profPackedQuads / _profFrames} drawnQ={_profDrawnQuads / _profFrames} batches={_activeBatchCount} atlasPages={_atlasPages.Count} atlased={_atlasedSlotCount}/{_slots.Count} occCore={_opaqueCoreSlotCount} cfp={cfpEnabled} depthMode={cam.depthTextureMode}");
+				Main.Logger?.Log($"[VirtualDeco] perf frames={_profFrames} avgMs={avgTotal:F2} (pack={avgP:F2} kern={avgK:F2} upl={avgU:F2}) maxMs={_profMaxMs:F2} packedQ={_profPackedQuads / _profFrames} drawnQ={_profDrawnQuads / _profFrames} batches={_activeBatchCount} reusedBatches={_profReusedBatches / _profFrames} atlasPages={_atlasPages.Count} atlased={_atlasedSlotCount}/{_slots.Count} occCore={_opaqueCoreSlotCount} cfp={cfpEnabled} depthMode={cam.depthTextureMode}");
 				_profAccumMs = _profMaxMs = _profPackMs = _profKernelMs = _profUploadMs = 0;
 				_profPackedQuads = _profDrawnQuads = 0;
+				_profReusedBatches = 0;
 				_profFrames = 0;
 			}
 
@@ -1719,6 +1884,8 @@ namespace Iridium.Patches.Optimizer
 			}
 			_batchPool.Clear();
 			_activeBatchCount = 0;
+			ClearItemDirty();
+			_untrackedDirty = true;
 			_layerMembersBg.Clear();
 			_layerMembersDefault.Clear();
 			_vanillaOrdersBg.Clear();
