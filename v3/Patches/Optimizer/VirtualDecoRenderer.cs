@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Iridium.Playback;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -19,11 +20,42 @@ namespace Iridium.Patches.Optimizer
 	/// </summary>
 	public static class VirtualDecoRenderer
 	{
+		public const int ImageSlotHidden = -2;
 		private const int MaxQuadsPerChunk = 16000;
+		private const int CellGrid = 16;
+		private const int MaxSubQuads = 8;
+		private const int MaxPackedQuads = 16000;
+		private const int AtlasPageSize = 4096;
+		private const int MaxAtlasDim = 1024;
+		private const int AtlasPadding = 2;
+		private const int MaxAtlasPages = 4;
+
+		public struct SubQuad
+		{
+			public float HalfW;
+			public float HalfH;
+			public float TrimOffX;
+			public float TrimOffY;
+			public float UvMinX;
+			public float UvMinY;
+			public float UvMaxX;
+			public float UvMaxY;
+		}
+
+		public struct RawLayout
+		{
+			public float HalfW, HalfH, TrimOffX, TrimOffY;
+			public float UvMinX, UvMinY, UvMaxX, UvMaxY;
+			public SubQuad[]? SubQuads;
+			public bool IsOpaque;
+			public bool HasOpaqueCore;
+			public float CoreHalfW, CoreHalfH, CoreOffX, CoreOffY;
+		}
 
 		private sealed class TextureSlot
 		{
 			public Texture2D Texture = null!;
+			public Sprite? Sprite;
 			public Material Material = null!;
 			public float HalfW;
 			public float HalfH;
@@ -33,6 +65,31 @@ namespace Iridium.Patches.Optimizer
 			public float UvMinY;
 			public float UvMaxX;
 			public float UvMaxY;
+			// Optional transparent-texel culling: for alpha-sparse images only emit quads
+			// for occupied cells instead of rasterizing the whole transparent rectangle.
+			public SubQuad[]? SubQuads;
+			public bool IsOpaque;
+			public bool HasOpaqueCore;
+			public float CoreHalfW;
+			public float CoreHalfH;
+			public float CoreOffX;
+			public float CoreOffY;
+			public int AtlasPageId = -1;
+		}
+
+		private sealed class AtlasShelf
+		{
+			public int Y;
+			public int Height;
+			public int UsedX;
+		}
+
+		private sealed class AtlasPage
+		{
+			public RenderTexture RT = null!;
+			public Material Material = null!;
+			public readonly List<AtlasShelf> Shelves = new();
+			public int UsedY;
 		}
 
 		private struct SlotKey : IEquatable<SlotKey>
@@ -63,47 +120,44 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		private struct BucketKey : IEquatable<BucketKey>
-		{
-			public int Layer;
-			public int SortingOrder;
-			public int SlotId;
-
-			public bool Equals(BucketKey o) =>
-				Layer == o.Layer && SortingOrder == o.SortingOrder && SlotId == o.SlotId;
-
-			public override bool Equals(object? obj) => obj is BucketKey o && Equals(o);
-
-			public override int GetHashCode()
-			{
-				unchecked
-				{
-					int h = Layer;
-					h = h * 397 ^ SortingOrder;
-					h = h * 397 ^ SlotId;
-					return h;
-				}
-			}
-		}
-
 		private sealed class RenderBucket
 		{
-			public BucketKey Key;
-			public readonly List<int> Members = new();
 			public GameObject? GO;
 			public Mesh? Mesh;
 			public MeshRenderer? Renderer;
 			public int LastQuadCount;
+			public int LastMatKey = int.MinValue;
+			public int LastLayer = -1;
+			public int LastOrder = int.MinValue;
 		}
 
+		private struct LayoutInfo
+		{
+			public float HalfW, HalfH, TrimOffX, TrimOffY;
+			public float UvMinX, UvMinY, UvMaxX, UvMaxY;
+			public SubQuad[]? SubQuads;
+			public bool IsOpaque;
+			public bool HasOpaqueCore;
+			public float CoreHalfW, CoreHalfH, CoreOffX, CoreOffY;
+		}
+
+		private static readonly Dictionary<int, LayoutInfo> _layoutCache = new();
 		private static readonly List<TextureSlot> _slots = new();
 		private static readonly Dictionary<SlotKey, int> _slotMap = new();
-		private static readonly List<RenderBucket> _buckets = new();
-		private static readonly Dictionary<BucketKey, int> _bucketMap = new();
-		private static readonly List<RenderBucket> _freePool = new();
+		private static readonly List<AtlasPage> _atlasPages = new();
+		private static int _atlasedSlotCount;
+		private static int _opaqueCoreSlotCount;
+		private static Material? _blitMat;
+		private static readonly List<RenderBucket> _batchPool = new();
+		private static int _activeBatchCount;
+		private static readonly List<int> _layerMembersBg = new();
+		private static readonly List<int> _layerMembersDefault = new();
+		private static readonly List<int> _vanillaOrdersBg = new();
+		private static readonly List<int> _vanillaOrdersDefault = new();
 
 		private static Shader? _spriteShader;
 		private static bool _structuralDirty = true;
+		private static bool _anyItemDirty = true;
 
 		// Reusable per-frame scratch buffers (zero GC after warm-up).
 		private static VirtualQuadInput[] _inBuf = Array.Empty<VirtualQuadInput>();
@@ -117,11 +171,23 @@ namespace Iridium.Patches.Optimizer
 		private static readonly Bounds _worldBounds = new(Vector3.zero, new Vector3(1e6f, 1e6f, 1e4f));
 
 		public static int SlotCount => _slots.Count;
-		public static int BucketCount => _buckets.Count;
+		public static int BucketCount => _activeBatchCount;
+		public static int AtlasPageCount => _atlasPages.Count;
+		public static int AtlasedSlotCount => _atlasedSlotCount;
 		public static int LastDrawnQuads { get; private set; }
 		public static bool LastUsedNative { get; private set; }
 
-		public static void MarkStructuralDirty() => _structuralDirty = true;
+		public static void MarkStructuralDirty()
+		{
+			_structuralDirty = true;
+			_anyItemDirty = true;
+		}
+
+		/// <summary>Marks that at least one virtual decoration changed for next RenderFrame.</summary>
+		public static void MarkItemDirty(int virtualDecoIdx)
+		{
+			_anyItemDirty = true;
+		}
 
 		private static Shader GetSpriteShader()
 		{
@@ -166,10 +232,50 @@ namespace Iridium.Patches.Optimizer
 			float trimOffX = bounds.center.x;
 			float trimOffY = bounds.center.y;
 
-			// One-time alpha trim on readable textures to eliminate transparent GPU fillrate.
-			TryAlphaTrim(tex, key.RectX, key.RectY, key.RectW, key.RectH, texW, texH,
-				ref halfW, ref halfH, ref trimOffX, ref trimOffY,
-				ref uvMinX, ref uvMinY, ref uvMaxX, ref uvMaxY);
+			SubQuad[]? subQuads = null;
+			bool isOpaque = false;
+			bool hasOpaqueCore = false;
+			float coreHalfW = 0f, coreHalfH = 0f, coreOffX = 0f, coreOffY = 0f;
+			bool fullRect = key.RectX == 0 && key.RectY == 0 && key.RectW == tex.width && key.RectH == tex.height;
+			int texId = tex.GetInstanceID();
+			if (fullRect && _layoutCache.TryGetValue(texId, out var cachedLayout))
+			{
+				halfW = cachedLayout.HalfW;
+				halfH = cachedLayout.HalfH;
+				trimOffX = cachedLayout.TrimOffX;
+				trimOffY = cachedLayout.TrimOffY;
+				uvMinX = cachedLayout.UvMinX;
+				uvMinY = cachedLayout.UvMinY;
+				uvMaxX = cachedLayout.UvMaxX;
+				uvMaxY = cachedLayout.UvMaxY;
+				subQuads = cachedLayout.SubQuads;
+				isOpaque = cachedLayout.IsOpaque;
+				hasOpaqueCore = cachedLayout.HasOpaqueCore;
+				coreHalfW = cachedLayout.CoreHalfW;
+				coreHalfH = cachedLayout.CoreHalfH;
+				coreOffX = cachedLayout.CoreOffX;
+				coreOffY = cachedLayout.CoreOffY;
+			}
+			else
+			{
+				// One-time alpha trim + cell mask on readable textures to eliminate transparent GPU fillrate.
+				TryAlphaTrim(tex, key.RectX, key.RectY, key.RectW, key.RectH, texW, texH,
+					ref halfW, ref halfH, ref trimOffX, ref trimOffY,
+					ref uvMinX, ref uvMinY, ref uvMaxX, ref uvMaxY, out subQuads, out isOpaque,
+					out hasOpaqueCore, out coreHalfW, out coreHalfH, out coreOffX, out coreOffY);
+				if (fullRect && (tex.isReadable || subQuads != null))
+				{
+					_layoutCache[texId] = new LayoutInfo
+					{
+						HalfW = halfW, HalfH = halfH, TrimOffX = trimOffX, TrimOffY = trimOffY,
+						UvMinX = uvMinX, UvMinY = uvMinY, UvMaxX = uvMaxX, UvMaxY = uvMaxY,
+						SubQuads = subQuads,
+						IsOpaque = isOpaque,
+						HasOpaqueCore = hasOpaqueCore,
+						CoreHalfW = coreHalfW, CoreHalfH = coreHalfH, CoreOffX = coreOffX, CoreOffY = coreOffY
+					};
+				}
+			}
 
 			var mat = new Material(GetSpriteShader())
 			{
@@ -177,10 +283,24 @@ namespace Iridium.Patches.Optimizer
 				hideFlags = HideFlags.HideAndDontSave
 			};
 
+			int atlasPageId = -1;
+			if (smoothing && key.RectW > 0 && key.RectH > 0 && key.RectW <= MaxAtlasDim && key.RectH <= MaxAtlasDim)
+			{
+				if (TryPackIntoAtlas(tex, key.RectX, key.RectY, key.RectW, key.RectH, texW, texH, isOpaque,
+					ref uvMinX, ref uvMinY, ref uvMaxX, ref uvMaxY, subQuads, out int packedPageId))
+				{
+					atlasPageId = packedPageId;
+					_atlasedSlotCount++;
+				}
+			}
+
+			if (hasOpaqueCore) _opaqueCoreSlotCount++;
+
 			int id = _slots.Count;
 			_slots.Add(new TextureSlot
 			{
 				Texture = tex,
+				Sprite = sprite,
 				Material = mat,
 				HalfW = halfW,
 				HalfH = halfH,
@@ -189,10 +309,189 @@ namespace Iridium.Patches.Optimizer
 				UvMinX = uvMinX,
 				UvMinY = uvMinY,
 				UvMaxX = uvMaxX,
-				UvMaxY = uvMaxY
+				UvMaxY = uvMaxY,
+				SubQuads = subQuads,
+				IsOpaque = isOpaque,
+				HasOpaqueCore = hasOpaqueCore,
+				CoreHalfW = coreHalfW,
+				CoreHalfH = coreHalfH,
+				CoreOffX = coreOffX,
+				CoreOffY = coreOffY,
+				AtlasPageId = atlasPageId
 			});
 			_slotMap[key] = id;
 			return id;
+		}
+
+		private static bool EnsureBlitMaterial()
+		{
+			if (_blitMat != null) return true;
+			var sh = Shader.Find("Hidden/BlitCopy");
+			if (sh == null) return false;
+			_blitMat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
+			return true;
+		}
+
+		private static AtlasPage? AllocateAtlasRect(int w, int h, out int rx, out int ry, out int pageIdx)
+		{
+			int pw = w + AtlasPadding * 2;
+			int ph = h + AtlasPadding * 2;
+
+			// Best-fit existing shelf across all pages (avoids tall sprites wasting entire 4096px rows).
+			AtlasPage? bestPage = null;
+			AtlasShelf? bestShelf = null;
+			int bestPageIdx = -1;
+			int bestWaste = int.MaxValue;
+			for (int i = 0; i < _atlasPages.Count; i++)
+			{
+				var p = _atlasPages[i];
+				for (int si = 0; si < p.Shelves.Count; si++)
+				{
+					var sh = p.Shelves[si];
+					if (ph <= sh.Height && sh.UsedX + pw <= AtlasPageSize)
+					{
+						int waste = sh.Height - ph;
+						if (waste < bestWaste)
+						{
+							bestWaste = waste;
+							bestPage = p;
+							bestShelf = sh;
+							bestPageIdx = i;
+						}
+					}
+				}
+			}
+			if (bestPage != null && bestShelf != null)
+			{
+				rx = bestShelf.UsedX + AtlasPadding;
+				ry = bestShelf.Y + AtlasPadding;
+				bestShelf.UsedX += pw;
+				pageIdx = bestPageIdx;
+				return bestPage;
+			}
+
+			// Otherwise open a new shelf on an existing page.
+			for (int i = 0; i < _atlasPages.Count; i++)
+			{
+				var p = _atlasPages[i];
+				if (p.UsedY + ph <= AtlasPageSize)
+				{
+					var ns = new AtlasShelf { Y = p.UsedY, Height = ph, UsedX = pw };
+					p.Shelves.Add(ns);
+					p.UsedY += ph;
+					rx = AtlasPadding;
+					ry = ns.Y + AtlasPadding;
+					pageIdx = i;
+					return p;
+				}
+			}
+
+			if (_atlasPages.Count >= MaxAtlasPages)
+			{
+				rx = ry = 0;
+				pageIdx = -1;
+				return null;
+			}
+
+			var rt = new RenderTexture(AtlasPageSize, AtlasPageSize, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
+			{
+				hideFlags = HideFlags.HideAndDontSave,
+				filterMode = FilterMode.Bilinear,
+				wrapMode = TextureWrapMode.Clamp,
+				useMipMap = false,
+				autoGenerateMips = false
+			};
+			rt.Create();
+			var prev = RenderTexture.active;
+			RenderTexture.active = rt;
+			GL.Clear(false, true, new Color(0f, 0f, 0f, 0f));
+			RenderTexture.active = prev;
+
+			var mat = new Material(GetSpriteShader())
+			{
+				mainTexture = rt,
+				hideFlags = HideFlags.HideAndDontSave
+			};
+			var np = new AtlasPage { RT = rt, Material = mat };
+			var firstShelf = new AtlasShelf { Y = 0, Height = ph, UsedX = pw };
+			np.Shelves.Add(firstShelf);
+			np.UsedY = ph;
+			pageIdx = _atlasPages.Count;
+			_atlasPages.Add(np);
+
+			rx = AtlasPadding;
+			ry = AtlasPadding;
+			return np;
+		}
+
+		private static bool TryPackIntoAtlas(
+			Texture2D tex, int rectX, int rectY, int rectW, int rectH,
+			float texW, float texH, bool isOpaque,
+			ref float uvMinX, ref float uvMinY, ref float uvMaxX, ref float uvMaxY,
+			SubQuad[]? subQuads, out int pageIdx)
+		{
+			pageIdx = -1;
+			if (!EnsureBlitMaterial()) return false;
+			if (rectX < 0 || rectY < 0 || rectX + rectW > tex.width || rectY + rectH > tex.height)
+				return false;
+
+			var page = AllocateAtlasRect(rectW, rectH, out int rx, out int ry, out int pIdx);
+			if (page == null) return false;
+
+			float srcU0 = rectX / texW;
+			float srcV0 = rectY / texH;
+			float srcU1 = (rectX + rectW) / texW;
+			float srcV1 = (rectY + rectH) / texH;
+			float srcUW = Math.Max(1e-6f, srcU1 - srcU0);
+			float srcVH = Math.Max(1e-6f, srcV1 - srcV0);
+
+			try
+			{
+				var prev = RenderTexture.active;
+				RenderTexture.active = page.RT;
+				GL.PushMatrix();
+				GL.LoadPixelMatrix(0, AtlasPageSize, 0, AtlasPageSize);
+				_blitMat!.mainTexture = tex;
+				_blitMat.SetPass(0);
+				GL.Begin(GL.QUADS);
+				GL.TexCoord2(srcU0, srcV0); GL.Vertex3(rx, ry, 0f);
+				GL.TexCoord2(srcU0, srcV1); GL.Vertex3(rx, ry + rectH, 0f);
+				GL.TexCoord2(srcU1, srcV1); GL.Vertex3(rx + rectW, ry + rectH, 0f);
+				GL.TexCoord2(srcU1, srcV0); GL.Vertex3(rx + rectW, ry, 0f);
+				GL.End();
+				GL.PopMatrix();
+				RenderTexture.active = prev;
+			}
+			catch
+			{
+				return false;
+			}
+
+			float invPage = 1f / AtlasPageSize;
+			float inset = (rectW >= 2 && rectH >= 2) ? 0.5f * invPage : 0f;
+			float dstU0 = rx * invPage + inset;
+			float dstV0 = ry * invPage + inset;
+			float dstUW = Math.Max(0f, rectW * invPage - inset * 2f);
+			float dstVH = Math.Max(0f, rectH * invPage - inset * 2f);
+
+			uvMinX = dstU0 + ((uvMinX - srcU0) / srcUW) * dstUW;
+			uvMinY = dstV0 + ((uvMinY - srcV0) / srcVH) * dstVH;
+			uvMaxX = dstU0 + ((uvMaxX - srcU0) / srcUW) * dstUW;
+			uvMaxY = dstV0 + ((uvMaxY - srcV0) / srcVH) * dstVH;
+
+			if (subQuads != null)
+			{
+				for (int i = 0; i < subQuads.Length; i++)
+				{
+					subQuads[i].UvMinX = dstU0 + ((subQuads[i].UvMinX - srcU0) / srcUW) * dstUW;
+					subQuads[i].UvMinY = dstV0 + ((subQuads[i].UvMinY - srcV0) / srcVH) * dstVH;
+					subQuads[i].UvMaxX = dstU0 + ((subQuads[i].UvMaxX - srcU0) / srcUW) * dstUW;
+					subQuads[i].UvMaxY = dstV0 + ((subQuads[i].UvMaxY - srcV0) / srcVH) * dstVH;
+				}
+			}
+
+			pageIdx = pIdx;
+			return true;
 		}
 
 		private static void TryAlphaTrim(
@@ -202,8 +501,16 @@ namespace Iridium.Patches.Optimizer
 			ref float halfW, ref float halfH,
 			ref float trimOffX, ref float trimOffY,
 			ref float uvMinX, ref float uvMinY,
-			ref float uvMaxX, ref float uvMaxY)
+			ref float uvMaxX, ref float uvMaxY,
+			out SubQuad[]? subQuads,
+			out bool isOpaque,
+			out bool hasOpaqueCore,
+			out float coreHalfW, out float coreHalfH, out float coreOffX, out float coreOffY)
 		{
+			subQuads = null;
+			isOpaque = false;
+			hasOpaqueCore = false;
+			coreHalfW = coreHalfH = coreOffX = coreOffY = 0f;
 			if (!tex.isReadable || rw <= 0 || rh <= 0 || rw > 2048 || rh > 2048)
 				return;
 			if (rx < 0 || ry < 0 || rx + rw > tex.width || ry + rh > tex.height)
@@ -213,20 +520,37 @@ namespace Iridium.Patches.Optimizer
 			{
 				Color[] pixels = tex.GetPixels(rx, ry, rw, rh);
 				int minX = rw, minY = rh, maxX = -1, maxY = -1;
+				bool allOpaque = true;
+				bool wantCells = rw >= 64 && rh >= 64;
+				bool[]? cells = wantCells ? new bool[CellGrid * CellGrid] : null;
+				bool[]? solid = wantCells ? new bool[CellGrid * CellGrid] : null;
+				if (solid != null)
+					for (int i = 0; i < solid.Length; i++) solid[i] = true;
 				for (int y = 0; y < rh; y++)
 				{
 					int row = y * rw;
+					int cy = y * CellGrid / rh;
 					for (int x = 0; x < rw; x++)
 					{
-						if (pixels[row + x].a > 0.002f)
+						float pa = pixels[row + x].a;
+						int cIdx = solid != null ? cy * CellGrid + (x * CellGrid / rw) : 0;
+						if (pa < 0.996f)
+						{
+							allOpaque = false;
+							if (solid != null) solid[cIdx] = false;
+						}
+						if (pa > 0.002f)
 						{
 							if (x < minX) minX = x;
 							if (x > maxX) maxX = x;
 							if (y < minY) minY = y;
 							if (y > maxY) maxY = y;
+							if (cells != null)
+								cells[cIdx] = true;
 						}
 					}
 				}
+				isOpaque = allOpaque;
 				if (maxX < minX || maxY < minY)
 				{
 					// Fully transparent sprite.
@@ -234,6 +558,19 @@ namespace Iridium.Patches.Optimizer
 					halfH = 0f;
 					return;
 				}
+
+				float origHalfW = halfW;
+				float origHalfH = halfH;
+				float origTrimX = trimOffX;
+				float origTrimY = trimOffY;
+
+				if (cells != null)
+					subQuads = BuildSparseSubQuads(cells, rw, rh, rx, ry, texW, texH,
+						origHalfW, origHalfH, origTrimX, origTrimY);
+				if (!allOpaque && solid != null)
+					hasOpaqueCore = FindLargestOpaqueCore(solid, rw, rh, origHalfW, origHalfH, origTrimX, origTrimY,
+						out coreHalfW, out coreHalfH, out coreOffX, out coreOffY);
+
 				// Skip trivial trims that save < 5% area.
 				int fullArea = rw * rh;
 				int trimW = maxX - minX + 1;
@@ -241,15 +578,15 @@ namespace Iridium.Patches.Optimizer
 				if (trimW * trimH >= (int)(fullArea * 0.95f))
 					return;
 
-				float origW = halfW * 2f;
-				float origH = halfH * 2f;
+				float origW = origHalfW * 2f;
+				float origH = origHalfH * 2f;
 				float u0 = (float)minX / rw;
 				float v0 = (float)minY / rh;
 				float u1 = (float)(maxX + 1) / rw;
 				float v1 = (float)(maxY + 1) / rh;
 
-				float newCenterX = trimOffX - halfW + ((u0 + u1) * 0.5f) * origW;
-				float newCenterY = trimOffY - halfH + ((v0 + v1) * 0.5f) * origH;
+				float newCenterX = origTrimX - origHalfW + ((u0 + u1) * 0.5f) * origW;
+				float newCenterY = origTrimY - origHalfH + ((v0 + v1) * 0.5f) * origH;
 
 				trimOffX = newCenterX;
 				trimOffY = newCenterY;
@@ -264,6 +601,298 @@ namespace Iridium.Patches.Optimizer
 			{
 				// Compressed or unreadable mip format: keep full sprite UV rect.
 			}
+		}
+
+		/// <summary>Finds the largest strictly solid-opaque inner rectangle on the 16x16 cell grid.</summary>
+		private static bool FindLargestOpaqueCore(
+			bool[] solid, int rw, int rh,
+			float origHalfW, float origHalfH, float origTrimX, float origTrimY,
+			out float coreHalfW, out float coreHalfH, out float coreOffX, out float coreOffY)
+		{
+			coreHalfW = coreHalfH = coreOffX = coreOffY = 0f;
+			int bestArea = 0, bx = 0, by = 0, bw = 0, bh = 0;
+			int[] heights = new int[CellGrid];
+			for (int y = 0; y < CellGrid; y++)
+			{
+				int yOff = y * CellGrid;
+				for (int x = 0; x < CellGrid; x++)
+					heights[x] = solid[yOff + x] ? heights[x] + 1 : 0;
+				for (int x0 = 0; x0 < CellGrid; x0++)
+				{
+					int minH = int.MaxValue;
+					for (int x1 = x0; x1 < CellGrid; x1++)
+					{
+						int h = heights[x1];
+						if (h < minH) minH = h;
+						if (minH == 0) break;
+						int area = minH * (x1 - x0 + 1);
+						if (area > bestArea)
+						{
+							bestArea = area;
+							bx = x0; by = y - minH + 1; bw = x1 - x0 + 1; bh = minH;
+						}
+					}
+				}
+			}
+			// Require at least 16 cells (6.25% of sprite area) so small opaque specks aren't emitted.
+			if (bestArea < 16) return false;
+
+			// Shrink strictly inward to integer pixel bounds so no feathered pixel is ever included.
+			int px0 = (bx * rw + CellGrid - 1) / CellGrid;
+			int px1 = ((bx + bw) * rw) / CellGrid;
+			int py0 = (by * rh + CellGrid - 1) / CellGrid;
+			int py1 = ((by + bh) * rh) / CellGrid;
+			if (px1 <= px0 || py1 <= py0) return false;
+
+			float fx0 = (float)px0 / rw;
+			float fx1 = (float)px1 / rw;
+			float fy0 = (float)py0 / rh;
+			float fy1 = (float)py1 / rh;
+			float origW = origHalfW * 2f;
+			float origH = origHalfH * 2f;
+			coreHalfW = (fx1 - fx0) * 0.5f * origW;
+			coreHalfH = (fy1 - fy0) * 0.5f * origH;
+			coreOffX = (origTrimX - origHalfW) + (fx0 + fx1) * 0.5f * origW;
+			coreOffY = (origTrimY - origHalfH) + (fy0 + fy1) * 0.5f * origH;
+			return true;
+		}
+
+		private static SubQuad[]? BuildSparseSubQuads(
+			bool[] occupied, int rw, int rh, int rx, int ry,
+			float texW, float texH,
+			float origHalfW, float origHalfH,
+			float origTrimX, float origTrimY)
+		{
+			if (origHalfW <= 0f || origHalfH <= 0f) return null;
+			int totalCells = CellGrid * CellGrid;
+			int occ = 0;
+			for (int i = 0; i < totalCells; i++) if (occupied[i]) occ++;
+			if (occ == 0) return null;
+			// Full/nearly-full images are cheaper as one trimmed quad.
+			if (occ * 100 >= totalCells * 55) return null;
+
+			bool[] free = new bool[totalCells];
+			Array.Copy(occupied, free, totalCells);
+			var rects = new List<RectInt>(MaxSubQuads);
+			int coveredCells = 0;
+			int[] heights = new int[CellGrid];
+			for (int r = 0; r < MaxSubQuads; r++)
+			{
+				int bestArea = 0, bx = 0, by = 0, bw = 0, bh = 0;
+				Array.Clear(heights, 0, CellGrid);
+				for (int y = 0; y < CellGrid; y++)
+				{
+					int yOff = y * CellGrid;
+					for (int x = 0; x < CellGrid; x++)
+						heights[x] = free[yOff + x] ? heights[x] + 1 : 0;
+					for (int x0 = 0; x0 < CellGrid; x0++)
+					{
+						int minH = int.MaxValue;
+						for (int x1 = x0; x1 < CellGrid; x1++)
+						{
+							int h = heights[x1];
+							if (h < minH) minH = h;
+							if (minH == 0) break;
+							int area = minH * (x1 - x0 + 1);
+							if (area > bestArea)
+							{
+								bestArea = area;
+								bx = x0; by = y - minH + 1; bw = x1 - x0 + 1; bh = minH;
+							}
+						}
+					}
+				}
+				if (bestArea < totalCells / 256) break;
+				if (bx < 0 || by < 0 || bx + bw > CellGrid || by + bh > CellGrid) break;
+				rects.Add(new RectInt(bx, by, bw, bh));
+				coveredCells += bestArea;
+				for (int y = by; y < by + bh; y++)
+				{
+					int yOff = y * CellGrid;
+					for (int x = bx; x < bx + bw; x++) free[yOff + x] = false;
+				}
+			}
+
+			if (rects.Count == 0 || rects.Count > MaxSubQuads) return null;
+			if (coveredCells * 100 >= totalCells * 55) return null;
+			// Sparse alpha with only a few static cells: emit only those cells.
+			var result = new SubQuad[rects.Count];
+			float origW = origHalfW * 2f;
+			float origH = origHalfH * 2f;
+			float worldLeft = origTrimX - origHalfW;
+			float worldBottom = origTrimY - origHalfH;
+			for (int i = 0; i < rects.Count; i++)
+			{
+				var rc = rects[i];
+				int px0 = Math.Max(0, (rc.x * rw + CellGrid - 1) / CellGrid);
+				int px1 = Math.Min(rw, ((rc.x + rc.width) * rw + CellGrid - 1) / CellGrid);
+				int py0 = Math.Max(0, (rc.y * rh + CellGrid - 1) / CellGrid);
+				int py1 = Math.Min(rh, ((rc.y + rc.height) * rh + CellGrid - 1) / CellGrid);
+				if (px1 <= px0 || py1 <= py0) return null;
+				float fx0 = (float)px0 / rw;
+				float fx1 = (float)px1 / rw;
+				float fy0 = (float)py0 / rh;
+				float fy1 = (float)py1 / rh;
+				result[i] = new SubQuad
+				{
+					HalfW = (fx1 - fx0) * 0.5f * origW,
+					HalfH = (fy1 - fy0) * 0.5f * origH,
+					TrimOffX = worldLeft + (fx0 + fx1) * 0.5f * origW,
+					TrimOffY = worldBottom + (fy0 + fy1) * 0.5f * origH,
+					UvMinX = (rx + px0) / texW,
+					UvMinY = (ry + py0) / texH,
+					UvMaxX = (rx + px1) / texW,
+					UvMaxY = (ry + py1) / texH
+				};
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// Precompute trimmed bounds + sparse-alpha cell quads while the texture is still readable
+		/// (before compression drops the CPU copy). Used by TextureOptimizationPatch.
+		/// </summary>
+		public static void PrecomputeLayout(Texture2D? tex)
+		{
+			if (tex == null || !tex.isReadable) return;
+			int id = tex.GetInstanceID();
+			if (_layoutCache.ContainsKey(id)) return;
+			try
+			{
+				int w = tex.width, h = tex.height;
+				if (w <= 0 || h <= 0 || w > 2048 || h > 2048) return;
+				float halfW = w / 200f;
+				float halfH = h / 200f;
+				float trimOffX = 0f, trimOffY = 0f;
+				float uvMinX = 0f, uvMinY = 0f, uvMaxX = 1f, uvMaxY = 1f;
+				TryAlphaTrim(tex, 0, 0, w, h, w, h,
+					ref halfW, ref halfH, ref trimOffX, ref trimOffY,
+					ref uvMinX, ref uvMinY, ref uvMaxX, ref uvMaxY, out var subQuads, out bool isOpaque,
+					out bool hasCore, out float coreHW, out float coreHH, out float coreOX, out float coreOY);
+				_layoutCache[id] = new LayoutInfo
+				{
+					HalfW = halfW, HalfH = halfH, TrimOffX = trimOffX, TrimOffY = trimOffY,
+					UvMinX = uvMinX, UvMinY = uvMinY, UvMaxX = uvMaxX, UvMaxY = uvMaxY,
+					SubQuads = subQuads,
+					IsOpaque = isOpaque,
+					HasOpaqueCore = hasCore,
+					CoreHalfW = coreHW, CoreHalfH = coreHH, CoreOffX = coreOX, CoreOffY = coreOY
+				};
+			}
+			catch { }
+		}
+
+		/// <summary>
+		/// Pure-CPU scan of raw RGBA32/RGB24 bytes. Safe to run on the background prefetch
+		/// workers so the main thread only copies the result into the layout cache.
+		/// </summary>
+		public static RawLayout AnalyzeRawPixels(byte[]? rawPixels, bool hasAlpha, int w, int h)
+		{
+			var full = new RawLayout
+			{
+				HalfW = w / 200f, HalfH = h / 200f,
+				UvMaxX = 1f, UvMaxY = 1f,
+				IsOpaque = !hasAlpha
+			};
+			if (rawPixels == null || w <= 0 || h <= 0 || w > 2048 || h > 2048) return full;
+			if (!hasAlpha) return full;
+			try
+			{
+				int stride = 4;
+				if (rawPixels.Length < (long)w * h * stride) return full;
+				bool wantCells = w >= 64 && h >= 64;
+				var cells = wantCells ? new bool[CellGrid * CellGrid] : null;
+				var solid = wantCells ? new bool[CellGrid * CellGrid] : null;
+				if (solid != null)
+					for (int i = 0; i < solid.Length; i++) solid[i] = true;
+				int minX = w, minY = h, maxX = -1, maxY = -1;
+				bool allOpaque = true;
+				for (int y = 0; y < h; y++)
+				{
+					int row = y * w * stride;
+					int cy = y * CellGrid / h;
+					for (int x = 0; x < w; x++)
+					{
+						byte a = rawPixels[row + x * 4 + 3];
+						int cIdx = solid != null ? cy * CellGrid + (x * CellGrid / w) : 0;
+						if (a < 254)
+						{
+							allOpaque = false;
+							if (solid != null) solid[cIdx] = false;
+						}
+						if (a > 0)
+						{
+							if (x < minX) minX = x;
+							if (x > maxX) maxX = x;
+							if (y < minY) minY = y;
+							if (y > maxY) maxY = y;
+							if (cells != null) cells[cIdx] = true;
+						}
+					}
+				}
+				if (maxX < minX || maxY < minY)
+					return new RawLayout { HalfW = 0f, HalfH = 0f, IsOpaque = false };
+				float origHalfW = w / 200f;
+				float origHalfH = h / 200f;
+				SubQuad[]? subQuads = cells != null
+					? BuildSparseSubQuads(cells, w, h, 0, 0, w, h, origHalfW, origHalfH, 0f, 0f)
+					: null;
+				bool hasCore = false;
+				float coreHW = 0f, coreHH = 0f, coreOX = 0f, coreOY = 0f;
+				if (!allOpaque && solid != null)
+					hasCore = FindLargestOpaqueCore(solid, w, h, origHalfW, origHalfH, 0f, 0f,
+						out coreHW, out coreHH, out coreOX, out coreOY);
+				float halfW = origHalfW, halfH = origHalfH;
+				float trimOffX = 0f, trimOffY = 0f;
+				float uvMinX = 0f, uvMinY = 0f, uvMaxX = 1f, uvMaxY = 1f;
+				int trimW = maxX - minX + 1, trimH = maxY - minY + 1;
+				if (trimW * (long)trimH < (long)w * h * 0.95)
+				{
+					float u0 = (float)minX / w, v0 = (float)minY / h;
+					float u1 = (float)(maxX + 1) / w, v1 = (float)(maxY + 1) / h;
+					trimOffX = -origHalfW + (u0 + u1) * origHalfW;
+					trimOffY = -origHalfH + (v0 + v1) * origHalfH;
+					halfW = (u1 - u0) * origHalfW;
+					halfH = (v1 - v0) * origHalfH;
+					uvMinX = u0; uvMinY = v0; uvMaxX = u1; uvMaxY = v1;
+				}
+				return new RawLayout
+				{
+					HalfW = halfW, HalfH = halfH, TrimOffX = trimOffX, TrimOffY = trimOffY,
+					UvMinX = uvMinX, UvMinY = uvMinY, UvMaxX = uvMaxX, UvMaxY = uvMaxY,
+					SubQuads = subQuads,
+					IsOpaque = allOpaque,
+					HasOpaqueCore = hasCore,
+					CoreHalfW = coreHW, CoreHalfH = coreHH, CoreOffX = coreOX, CoreOffY = coreOY
+				};
+			}
+			catch { return full; }
+		}
+
+		public static void StoreLayout(Texture2D? tex, in RawLayout layout)
+		{
+			if (tex == null) return;
+			int id = tex.GetInstanceID();
+			if (_layoutCache.ContainsKey(id)) return;
+			_layoutCache[id] = new LayoutInfo
+			{
+				HalfW = layout.HalfW, HalfH = layout.HalfH,
+				TrimOffX = layout.TrimOffX, TrimOffY = layout.TrimOffY,
+				UvMinX = layout.UvMinX, UvMinY = layout.UvMinY,
+				UvMaxX = layout.UvMaxX, UvMaxY = layout.UvMaxY,
+				SubQuads = layout.SubQuads,
+				IsOpaque = layout.IsOpaque,
+				HasOpaqueCore = layout.HasOpaqueCore,
+				CoreHalfW = layout.CoreHalfW, CoreHalfH = layout.CoreHalfH,
+				CoreOffX = layout.CoreOffX, CoreOffY = layout.CoreOffY
+			};
+		}
+
+		/// <summary>Same as PrecomputeLayout but from the raw RGBA32/RGB24 bytes before texture compression.</summary>
+		public static void PrecomputeLayoutFromRaw(Texture2D? tex, byte[]? rawPixels, bool hasAlpha, int w, int h)
+		{
+			if (tex == null) return;
+			StoreLayout(tex, AnalyzeRawPixels(rawPixels, hasAlpha, w, h));
 		}
 
 		private static void EnsureScratch(int maxQuads)
@@ -300,17 +929,9 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		private static RenderBucket AcquireBucket(BucketKey key, TextureSlot slot)
+		private static RenderBucket AcquireBatch(int batchIdx)
 		{
-			RenderBucket bucket;
-			if (_freePool.Count > 0)
-			{
-				int last = _freePool.Count - 1;
-				bucket = _freePool[last];
-				_freePool.RemoveAt(last);
-				bucket.Members.Clear();
-			}
-			else
+			while (_batchPool.Count <= batchIdx)
 			{
 				var go = new GameObject("Iridium VirtualDecoBatch")
 				{
@@ -324,83 +945,403 @@ namespace Iridium.Patches.Optimizer
 				mf.sharedMesh = mesh;
 				mr.shadowCastingMode = ShadowCastingMode.Off;
 				mr.receiveShadows = false;
-				bucket = new RenderBucket
+				mr.enabled = false;
+				_batchPool.Add(new RenderBucket
 				{
 					GO = go,
 					Mesh = mesh,
 					Renderer = mr
-				};
+				});
 			}
-
-			bucket.Key = key;
-			bucket.LastQuadCount = 0;
-			if (bucket.GO != null)
-			{
-				bucket.GO.layer = key.Layer;
-				bucket.GO.SetActive(true);
-			}
-			if (bucket.Renderer != null)
-			{
-				bucket.Renderer.sharedMaterial = slot.Material;
-				bucket.Renderer.sortingLayerName = key.Layer == 9 ? "Bg" : "Default";
-				bucket.Renderer.sortingOrder = key.SortingOrder;
-				bucket.Renderer.enabled = false;
-			}
-			return bucket;
+			return _batchPool[batchIdx];
 		}
 
-		private static void RebuildBuckets(VirtualDecoStore store)
+		public static Sprite? GetSpriteForSlot(int slotId)
 		{
-			for (int i = 0; i < _buckets.Count; i++)
-			{
-				var b = _buckets[i];
-				b.Members.Clear();
-				if (b.Renderer != null) b.Renderer.enabled = false;
-				if (b.GO != null) b.GO.SetActive(false);
-				_freePool.Add(b);
-			}
-			_buckets.Clear();
-			_bucketMap.Clear();
+			return (uint)slotId < (uint)_slots.Count ? _slots[slotId].Sprite : null;
+		}
+
+		public static int ResolveSlot(ref DecoState state, ref VirtualDecoMeta meta)
+		{
+			if (state.TextureSlot == -1) return meta.TextureSlotId;
+			return state.TextureSlot;
+		}
+
+		private static void RebuildSortedMembers(VirtualDecoStore store)
+		{
+			_layerMembersBg.Clear();
+			_layerMembersDefault.Clear();
+			_vanillaOrdersBg.Clear();
+			_vanillaOrdersDefault.Clear();
 
 			var states = store.States;
 			var metas = store.Metas;
 			int count = store.Count;
-
 			for (int i = 0; i < count; i++)
 			{
 				if (states[i].Hydrated != 0) continue;
-				int slotId = metas[i].TextureSlotId;
+				int slotId = states[i].TextureSlot == -1 ? metas[i].TextureSlotId : states[i].TextureSlot;
 				if ((uint)slotId >= (uint)_slots.Count) continue;
-				int depth = states[i].Depth;
-				int layer = depth >= 0 ? 9 : 7;
-				int order = -depth;
-				var key = new BucketKey { Layer = layer, SortingOrder = order, SlotId = slotId };
+				if (states[i].Depth >= 0)
+					_layerMembersBg.Add(i);
+				else
+					_layerMembersDefault.Add(i);
+			}
 
-				if (!_bucketMap.TryGetValue(key, out int bIdx) || _buckets[bIdx].Members.Count >= MaxQuadsPerChunk)
+			// Sort back-to-front by sortingOrder (-depth) ascending, tie-break by index for stability.
+			Comparison<int> cmp = (a, b) =>
+			{
+				int oa = -states[a].Depth;
+				int ob = -states[b].Depth;
+				int c = oa.CompareTo(ob);
+				return c != 0 ? c : a.CompareTo(b);
+			};
+			_layerMembersBg.Sort(cmp);
+			_layerMembersDefault.Sort(cmp);
+
+			// Collect vanilla/hydrated decoration sortingOrders so batched runs never cross them.
+			var decMgr = scrDecorationManager.instance;
+			var allDecos = decMgr != null ? decMgr.allDecorations : null;
+			if (allDecos != null)
+			{
+				for (int i = 0; i < allDecos.Count; i++)
 				{
-					bIdx = _buckets.Count;
-					_buckets.Add(AcquireBucket(key, _slots[slotId]));
-					_bucketMap[key] = bIdx;
+					if (allDecos[i] is scrVisualDecoration vis && vis != null && vis.meshRenderer != null)
+					{
+						int ord = vis.meshRenderer.sortingOrder;
+						string sLayer = vis.meshRenderer.sortingLayerName;
+						if (sLayer == "Bg") _vanillaOrdersBg.Add(ord);
+						else _vanillaOrdersDefault.Add(ord);
+					}
 				}
-				_buckets[bIdx].Members.Add(i);
+				_vanillaOrdersBg.Sort();
+				_vanillaOrdersDefault.Sort();
 			}
 
 			_structuralDirty = false;
+			_anyItemDirty = true;
 		}
+
+		private static int FlushBatch(
+			int batchIdx, int layer, int sortingOrder, int matKey, Material mat,
+			int packed, in QuadCameraParams camParams,
+			ref bool usedNativeAny, ref int totalDrawn)
+		{
+			if (packed <= 0) return batchIdx;
+
+			int written = 0;
+			long t0 = Stopwatch.GetTimestamp();
+			written = QuadBatchKernel.Build(_inBuf, packed, in camParams, _vertsBuf, _uvsBuf, _colsBuf, packed, out bool usedNative);
+			long t1 = Stopwatch.GetTimestamp();
+			_profKernelMs += (t1 - t0) * 1000.0 / Stopwatch.Frequency;
+			if (usedNative) usedNativeAny = true;
+			if (written <= 0) return batchIdx;
+
+			var batch = AcquireBatch(batchIdx);
+			var mesh = batch.Mesh!;
+			var mr = batch.Renderer!;
+
+			long t2 = Stopwatch.GetTimestamp();
+			int vertCount = written * 4;
+			for (int v = 0; v < vertCount; v++)
+			{
+				int vo = v * 3;
+				_meshVerts[v] = new Vector3(_vertsBuf[vo], _vertsBuf[vo + 1], _vertsBuf[vo + 2]);
+				int uo = v * 2;
+				_meshUvs[v] = new Vector2(_uvsBuf[uo], _uvsBuf[uo + 1]);
+				uint c = _colsBuf[v];
+				_meshCols[v] = new Color32((byte)c, (byte)(c >> 8), (byte)(c >> 16), (byte)(c >> 24));
+			}
+
+			if (written != batch.LastQuadCount)
+			{
+				mesh.Clear(false);
+				mesh.SetVertices(_meshVerts, 0, vertCount);
+				mesh.SetUVs(0, _meshUvs, 0, vertCount);
+				mesh.SetColors(_meshCols, 0, vertCount);
+				mesh.SetTriangles(_sharedTris, 0, written * 6, 0, false);
+				mesh.bounds = _worldBounds;
+			}
+			else
+			{
+				mesh.SetVertices(_meshVerts, 0, vertCount);
+				mesh.SetUVs(0, _meshUvs, 0, vertCount);
+				mesh.SetColors(_meshCols, 0, vertCount);
+			}
+			_profUploadMs += (Stopwatch.GetTimestamp() - t2) * 1000.0 / Stopwatch.Frequency;
+
+			if (batch.LastLayer != layer)
+			{
+				batch.GO!.layer = layer;
+				mr.sortingLayerName = layer == 9 ? "Bg" : "Default";
+				batch.LastLayer = layer;
+			}
+			if (batch.LastOrder != sortingOrder)
+			{
+				mr.sortingOrder = sortingOrder;
+				batch.LastOrder = sortingOrder;
+			}
+			if (batch.LastMatKey != matKey)
+			{
+				mr.sharedMaterial = mat;
+				batch.LastMatKey = matKey;
+			}
+
+			if (!mr.enabled) mr.enabled = true;
+			batch.LastQuadCount = written;
+			totalDrawn += written;
+			return batchIdx + 1;
+		}
+
+		private static int RenderLayer(
+			int layer, List<int> members, List<int> vanillaOrders,
+			VirtualDecoStore store, in QuadCameraParams camParams,
+			float lockScaleFactor, int batchIdx,
+			ref bool usedNativeAny, ref int totalPacked, ref int totalDrawn)
+		{
+			int mCount = members.Count;
+			if (mCount == 0) return batchIdx;
+
+			var states = store.States;
+			var metas = store.Metas;
+			int vCount = vanillaOrders.Count;
+			int vPtr = 0;
+
+			EnsureScratch(MaxPackedQuads);
+			int packed = 0;
+			int curMatKey = int.MinValue;
+			Material? curMat = null;
+			int curOrder = 0;
+
+			for (int mi = 0; mi < mCount; mi++)
+			{
+				int idx = members[mi];
+				ref var s = ref states[idx];
+				if (s.Hydrated != 0 || s.Visible == 0)
+					continue;
+
+				float alpha = s.ColorA * s.Opacity;
+				if (alpha <= 0.0005f)
+					continue;
+
+				ref var m = ref metas[idx];
+				int slotId = s.TextureSlot == -1 ? m.TextureSlotId : s.TextureSlot;
+				if ((uint)slotId >= (uint)_slots.Count)
+					continue;
+
+				var slot = _slots[slotId];
+				var subQuads = slot.SubQuads;
+				int needed = subQuads != null ? subQuads.Length : 1;
+				int order = -s.Depth;
+				int matKey = slot.AtlasPageId >= 0 ? slot.AtlasPageId : -(slotId + 1);
+				Material mat = slot.AtlasPageId >= 0 ? _atlasPages[slot.AtlasPageId].Material : slot.Material;
+
+				// Check if a vanilla decoration's sortingOrder sits between the previous quad and this one.
+				bool crossedVanilla = false;
+				if (packed > 0 && vPtr < vCount && order > curOrder)
+				{
+					while (vPtr < vCount && vanillaOrders[vPtr] < curOrder) vPtr++;
+					if (vPtr < vCount && vanillaOrders[vPtr] <= order)
+					{
+						crossedVanilla = true;
+						while (vPtr < vCount && vanillaOrders[vPtr] <= order) vPtr++;
+					}
+				}
+
+				if (packed > 0 && (matKey != curMatKey || crossedVanilla || packed + needed > MaxPackedQuads))
+				{
+					totalPacked += packed;
+					batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, in camParams, ref usedNativeAny, ref totalDrawn);
+					packed = 0;
+				}
+
+				if (packed == 0)
+				{
+					curMatKey = matKey;
+					curMat = mat;
+					curOrder = order;
+				}
+
+				float trueSX = m.ScaleMultiplier * m.TexScaleMultX;
+				float trueSY = m.ScaleMultiplier * m.TexScaleMultY;
+				if (Math.Abs(trueSX) < 1e-6f) trueSX = 1f;
+				if (Math.Abs(trueSY) < 1e-6f) trueSY = 1f;
+
+				float fr = s.ColorR * 255f + 0.5f;
+				float fg = s.ColorG * 255f + 0.5f;
+				float fb = s.ColorB * 255f + 0.5f;
+				float fa = alpha * 255f + 0.5f;
+				byte r = fr <= 0f ? (byte)0 : (fr >= 255f ? (byte)255 : (byte)fr);
+				byte g = fg <= 0f ? (byte)0 : (fg >= 255f ? (byte)255 : (byte)fg);
+				byte b = fb <= 0f ? (byte)0 : (fb >= 255f ? (byte)255 : (byte)fb);
+				byte a = fa <= 0f ? (byte)0 : (fa >= 255f ? (byte)255 : (byte)fa);
+				uint rgba = (uint)r | ((uint)g << 8) | ((uint)b << 16) | ((uint)a << 24);
+
+				uint flags = QuadBuildFlags.Visible;
+				if (slot.IsOpaque && a == 255) flags |= QuadBuildFlags.FullyOpaque;
+				if (m.PlacementType == VirtualPlacement.Camera || m.PlacementType == VirtualPlacement.CameraAspect)
+				{
+					flags |= QuadBuildFlags.ClampScreen;
+					if (m.PlacementType == VirtualPlacement.CameraAspect)
+						flags |= QuadBuildFlags.CameraAspect;
+				}
+				if (m.LockRotation != 0) flags |= QuadBuildFlags.LockRotation;
+				if (m.LockScale != 0) flags |= QuadBuildFlags.LockScale;
+
+				float parOffScale = (m.LockScale != 0 ? lockScaleFactor : 1f) * m.ScaleMultiplier;
+				float ratioX = m.DecorRatioX > 0.0001f ? m.DecorRatioX : 1f;
+				float ratioY = m.DecorRatioY > 0.0001f ? m.DecorRatioY : 1f;
+				float posX = s.PosX;
+				float posY = s.PosY;
+				float pivotX = (s.PivotX + m.CropPivotOffX) / trueSX;
+				float pivotY = (s.PivotY + m.CropPivotOffY) / trueSY;
+				if ((flags & QuadBuildFlags.ClampScreen) != 0)
+				{
+					posX += s.PivotX - pivotX;
+					posY += s.PivotY - pivotY;
+				}
+				float startPosX = m.StartPosX;
+				float startPosY = m.StartPosY;
+				float rotDeg = m.StartRot + s.RotZ;
+				float scaleX = s.ScaleX * trueSX;
+				float scaleY = s.ScaleY * trueSY;
+				float parallaxX = m.ParallaxX;
+				float parallaxY = m.ParallaxY;
+				float parallaxOffX = m.ParallaxOffsetX * parOffScale;
+				float parallaxOffY = m.ParallaxOffsetY * parOffScale;
+
+				// Emit a non-rendered opaque core occluder immediately BEFORE the feathered sprite
+				// so it culls earlier quads behind it without ever culling its own visible quad.
+				if (!slot.IsOpaque && slot.HasOpaqueCore && a == 255 && packed + needed + 1 <= MaxPackedQuads)
+				{
+					_inBuf[packed++] = new VirtualQuadInput
+					{
+						PosX = posX,
+						PosY = posY,
+						PivotX = pivotX,
+						PivotY = pivotY,
+						StartPosX = startPosX,
+						StartPosY = startPosY,
+						RotDeg = rotDeg,
+						ScaleX = scaleX,
+						ScaleY = scaleY,
+						HalfW = slot.CoreHalfW * ratioX,
+						HalfH = slot.CoreHalfH * ratioY,
+						TrimOffX = slot.CoreOffX * ratioX,
+						TrimOffY = slot.CoreOffY * ratioY,
+						ParallaxX = parallaxX,
+						ParallaxY = parallaxY,
+						ParallaxOffX = parallaxOffX,
+						ParallaxOffY = parallaxOffY,
+						ColorRgba = rgba,
+						Flags = flags | QuadBuildFlags.FullyOpaque | QuadBuildFlags.OccluderOnly
+					};
+				}
+
+				if (subQuads == null)
+				{
+					_inBuf[packed++] = new VirtualQuadInput
+					{
+						PosX = posX,
+						PosY = posY,
+						PivotX = pivotX,
+						PivotY = pivotY,
+						StartPosX = startPosX,
+						StartPosY = startPosY,
+						RotDeg = rotDeg,
+						ScaleX = scaleX,
+						ScaleY = scaleY,
+						HalfW = slot.HalfW * ratioX,
+						HalfH = slot.HalfH * ratioY,
+						TrimOffX = slot.TrimOffX * ratioX,
+						TrimOffY = slot.TrimOffY * ratioY,
+						ParallaxX = parallaxX,
+						ParallaxY = parallaxY,
+						ParallaxOffX = parallaxOffX,
+						ParallaxOffY = parallaxOffY,
+						UvMinX = slot.UvMinX,
+						UvMinY = slot.UvMinY,
+						UvMaxX = slot.UvMaxX,
+						UvMaxY = slot.UvMaxY,
+						ZOrder = 0f,
+						ColorRgba = rgba,
+						Flags = flags
+					};
+				}
+				else
+				{
+					for (int qi = 0; qi < subQuads.Length && packed < MaxPackedQuads; qi++)
+					{
+						ref var sq = ref subQuads[qi];
+						_inBuf[packed++] = new VirtualQuadInput
+						{
+							PosX = posX,
+							PosY = posY,
+							PivotX = pivotX,
+							PivotY = pivotY,
+							StartPosX = startPosX,
+							StartPosY = startPosY,
+							RotDeg = rotDeg,
+							ScaleX = scaleX,
+							ScaleY = scaleY,
+							HalfW = sq.HalfW * ratioX,
+							HalfH = sq.HalfH * ratioY,
+							TrimOffX = sq.TrimOffX * ratioX,
+							TrimOffY = sq.TrimOffY * ratioY,
+							ParallaxX = parallaxX,
+							ParallaxY = parallaxY,
+							ParallaxOffX = parallaxOffX,
+							ParallaxOffY = parallaxOffY,
+							UvMinX = sq.UvMinX,
+							UvMinY = sq.UvMinY,
+							UvMaxX = sq.UvMaxX,
+							UvMaxY = sq.UvMaxY,
+							ZOrder = 0f,
+							ColorRgba = rgba,
+							Flags = flags
+						};
+					}
+				}
+			}
+
+			if (packed > 0)
+			{
+				totalPacked += packed;
+				batchIdx = FlushBatch(batchIdx, layer, curOrder, curMatKey, curMat!, packed, in camParams, ref usedNativeAny, ref totalDrawn);
+			}
+			return batchIdx;
+		}
+
+		private static double _profAccumMs, _profMaxMs;
+		private static double _profPackMs, _profKernelMs, _profUploadMs;
+		private static int _profFrames, _profPackedQuads, _profDrawnQuads;
+		private static int _diagFrames;
+		private static int _depthCheckCountdown;
+		private static bool _hasLastFrameParams;
+		private static int _lastStoreVersion;
+		private static Vector3 _lastCamPos;
+		private static float _lastCamRot, _lastOrtho, _lastAspect, _lastCamZoom;
+		private static int _lastScreenW, _lastScreenH;
 
 		public static void RenderFrame(VirtualDecoStore? store)
 		{
-			LastDrawnQuads = 0;
+			_diagFrames++;
+			bool diagLog = _diagFrames <= 5 || _diagFrames == 30 || _diagFrames == 120 || _diagFrames == 600;
 			if (store == null || store.Count == 0 || _slots.Count == 0)
+			{
+				LastDrawnQuads = 0;
+				if (diagLog) Main.Logger?.Log($"[VirtualDeco] RenderFrame early: store={(store != null ? store.Count : -1)} slots={_slots.Count}");
 				return;
+			}
 
 			var scrCam = scrCamera.instance;
 			var cam = scrCam != null ? scrCam.camobj : null;
 			if (cam == null)
+			{
+				LastDrawnQuads = 0;
+				if (diagLog) Main.Logger?.Log($"[VirtualDeco] RenderFrame no camera (scrCam={(scrCam != null)})");
 				return;
-
-			if (_structuralDirty)
-				RebuildBuckets(store);
+			}
 
 			var camTr = cam.transform;
 			Vector3 camPos = camTr.position;
@@ -435,146 +1376,285 @@ namespace Iridium.Patches.Optimizer
 				CamSin = camSin
 			};
 
-			var states = store.States;
-			var metas = store.Metas;
+			bool camChanged = !_hasLastFrameParams
+				|| _lastCamPos != camPos || _lastCamRot != camRotDeg
+				|| _lastOrtho != ortho || _lastAspect != aspect || _lastCamZoom != camZoom
+				|| _lastScreenW != Screen.width || _lastScreenH != Screen.height;
+
+			// Clear unnecessary DepthTextureMode.Depth on the main camera when no active
+			// component reads _CameraDepthTexture (eliminates an entire duplicate scene pass!).
+			if (cam.depthTextureMode != DepthTextureMode.None && --_depthCheckCountdown <= 0)
+			{
+				_depthCheckCountdown = 30;
+				bool needsDepth = false;
+				var dCmps = cam.GetComponents<MonoBehaviour>();
+				if (dCmps != null)
+				{
+					for (int di = 0; di < dCmps.Length; di++)
+					{
+						var mb = dCmps[di];
+						if (mb == null || !mb.enabled) continue;
+						string tn = mb.GetType().Name;
+						if (tn.IndexOf("Depth", StringComparison.OrdinalIgnoreCase) >= 0
+							|| tn.IndexOf("MotionBlur", StringComparison.OrdinalIgnoreCase) >= 0
+							|| tn.IndexOf("Fog", StringComparison.OrdinalIgnoreCase) >= 0
+							|| tn.IndexOf("SSAO", StringComparison.OrdinalIgnoreCase) >= 0
+							|| tn.IndexOf("AmbientOcclusion", StringComparison.OrdinalIgnoreCase) >= 0
+							|| tn.IndexOf("EdgeDetection", StringComparison.OrdinalIgnoreCase) >= 0
+							|| tn.StartsWith("CameraFilterPack_3D_", StringComparison.Ordinal))
+						{
+							needsDepth = true;
+							break;
+						}
+					}
+				}
+				if (!needsDepth)
+				{
+					cam.depthTextureMode = DepthTextureMode.None;
+					Main.Logger?.Log("[VirtualDeco] cleared unused Camera.depthTextureMode -> None");
+				}
+			}
+
+			// Fully idle frame (static camera + unchanged store): keep existing meshes.
+			if (!_structuralDirty && !camChanged && !_anyItemDirty && store.Version == _lastStoreVersion)
+			{
+				return;
+			}
+
+			if (_structuralDirty)
+				RebuildSortedMembers(store);
+
+			_anyItemDirty = false;
+
+			long profStart = Stopwatch.GetTimestamp();
 			int totalDrawn = 0;
+			int totalPacked = 0;
 			bool usedNativeAny = false;
 
-			for (int bi = 0; bi < _buckets.Count; bi++)
+			int batchIdx = 0;
+			batchIdx = RenderLayer(9, _layerMembersBg, _vanillaOrdersBg, store, in camParams, lockScaleFactor, batchIdx, ref usedNativeAny, ref totalPacked, ref totalDrawn);
+			batchIdx = RenderLayer(7, _layerMembersDefault, _vanillaOrdersDefault, store, in camParams, lockScaleFactor, batchIdx, ref usedNativeAny, ref totalPacked, ref totalDrawn);
+
+			// Hide any unused pooled batches from prior frames.
+			for (int bi = batchIdx; bi < _activeBatchCount; bi++)
 			{
-				var bucket = _buckets[bi];
-				int mCount = bucket.Members.Count;
-				if (mCount == 0 || bucket.Mesh == null || bucket.Renderer == null)
+				if (bi < _batchPool.Count)
 				{
-					if (bucket.Renderer != null) bucket.Renderer.enabled = false;
-					continue;
+					var b = _batchPool[bi];
+					if (b.Renderer != null && b.Renderer.enabled)
+						b.Renderer.enabled = false;
+					b.LastQuadCount = 0;
 				}
-
-				int capped = Math.Min(mCount, MaxQuadsPerChunk);
-				EnsureScratch(capped);
-				var slot = _slots[bucket.Key.SlotId];
-
-				int packed = 0;
-				for (int mi = 0; mi < mCount && packed < MaxQuadsPerChunk; mi++)
-				{
-					int idx = bucket.Members[mi];
-					ref var s = ref states[idx];
-					if (s.Hydrated != 0 || s.Visible == 0)
-						continue;
-
-					float alpha = s.ColorA * s.Opacity;
-					if (alpha <= 0.0005f)
-						continue;
-
-					ref var m = ref metas[idx];
-					float trueSX = m.ScaleMultiplier * m.TexScaleMultX;
-					float trueSY = m.ScaleMultiplier * m.TexScaleMultY;
-					if (Math.Abs(trueSX) < 1e-6f) trueSX = 1f;
-					if (Math.Abs(trueSY) < 1e-6f) trueSY = 1f;
-
-					byte r = (byte)Mathf.Clamp(Mathf.RoundToInt(s.ColorR * 255f), 0, 255);
-					byte g = (byte)Mathf.Clamp(Mathf.RoundToInt(s.ColorG * 255f), 0, 255);
-					byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(s.ColorB * 255f), 0, 255);
-					byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(alpha * 255f), 0, 255);
-					uint rgba = (uint)r | ((uint)g << 8) | ((uint)b << 16) | ((uint)a << 24);
-
-					uint flags = QuadBuildFlags.Visible;
-					if (m.PlacementType == VirtualPlacement.Camera || m.PlacementType == VirtualPlacement.CameraAspect)
-					{
-						flags |= QuadBuildFlags.ClampScreen;
-						if (m.PlacementType == VirtualPlacement.CameraAspect)
-							flags |= QuadBuildFlags.CameraAspect;
-					}
-					if (m.LockRotation != 0) flags |= QuadBuildFlags.LockRotation;
-					if (m.LockScale != 0) flags |= QuadBuildFlags.LockScale;
-
-					float parOffScale = (m.LockScale != 0 ? lockScaleFactor : 1f) * m.ScaleMultiplier;
-
-					_inBuf[packed++] = new VirtualQuadInput
-					{
-						PosX = s.PosX,
-						PosY = s.PosY,
-						PivotX = (s.PivotX + m.CropPivotOffX) / trueSX,
-						PivotY = (s.PivotY + m.CropPivotOffY) / trueSY,
-						StartPosX = m.StartPosX,
-						StartPosY = m.StartPosY,
-						RotDeg = m.StartRot + s.RotZ,
-						ScaleX = s.ScaleX * trueSX,
-						ScaleY = s.ScaleY * trueSY,
-						HalfW = slot.HalfW,
-						HalfH = slot.HalfH,
-						TrimOffX = slot.TrimOffX,
-						TrimOffY = slot.TrimOffY,
-						ParallaxX = m.ParallaxX,
-						ParallaxY = m.ParallaxY,
-						ParallaxOffX = m.ParallaxOffsetX * parOffScale,
-						ParallaxOffY = m.ParallaxOffsetY * parOffScale,
-						UvMinX = slot.UvMinX,
-						UvMinY = slot.UvMinY,
-						UvMaxX = slot.UvMaxX,
-						UvMaxY = slot.UvMaxY,
-						ZOrder = 0f,
-						ColorRgba = rgba,
-						Flags = flags
-					};
-				}
-
-				int written = QuadBatchKernel.Build(_inBuf, packed, in camParams, _vertsBuf, _uvsBuf, _colsBuf, packed, out bool usedNative);
-				if (usedNative) usedNativeAny = true;
-
-				if (written <= 0)
-				{
-					bucket.Renderer.enabled = false;
-					bucket.LastQuadCount = 0;
-					continue;
-				}
-
-				int vertCount = written * 4;
-				for (int v = 0; v < vertCount; v++)
-				{
-					int vo = v * 3;
-					_meshVerts[v] = new Vector3(_vertsBuf[vo], _vertsBuf[vo + 1], _vertsBuf[vo + 2]);
-					int uo = v * 2;
-					_meshUvs[v] = new Vector2(_uvsBuf[uo], _uvsBuf[uo + 1]);
-					uint c = _colsBuf[v];
-					_meshCols[v] = new Color32((byte)c, (byte)(c >> 8), (byte)(c >> 16), (byte)(c >> 24));
-				}
-
-				var mesh = bucket.Mesh;
-				mesh.Clear(false);
-				mesh.SetVertices(_meshVerts, 0, vertCount);
-				mesh.SetUVs(0, _meshUvs, 0, vertCount);
-				mesh.SetColors(_meshCols, 0, vertCount);
-				mesh.SetTriangles(_sharedTris, 0, written * 6, 0, false);
-				mesh.bounds = _worldBounds;
-
-				bucket.Renderer.enabled = true;
-				bucket.LastQuadCount = written;
-				totalDrawn += written;
 			}
+			_activeBatchCount = batchIdx;
 
 			LastDrawnQuads = totalDrawn;
 			LastUsedNative = usedNativeAny;
+			_hasLastFrameParams = true;
+			_lastStoreVersion = store.Version;
+			_lastCamPos = camPos;
+			_lastCamRot = camRotDeg;
+			_lastOrtho = ortho;
+			_lastAspect = aspect;
+			_lastCamZoom = camZoom;
+			_lastScreenW = Screen.width;
+			_lastScreenH = Screen.height;
+
+			double profMs = (Stopwatch.GetTimestamp() - profStart) * 1000.0 / Stopwatch.Frequency;
+			_profAccumMs += profMs;
+			if (profMs > _profMaxMs) _profMaxMs = profMs;
+			_profPackedQuads += totalPacked;
+			_profDrawnQuads += totalDrawn;
+			_profFrames++;
+			if (_profFrames >= 300)
+			{
+				int cfpEnabled = 0;
+				var cmps = cam.GetComponents<MonoBehaviour>();
+				if (cmps != null)
+				{
+					for (int ci = 0; ci < cmps.Length; ci++)
+					{
+						var mb = cmps[ci];
+						if (mb != null && mb.enabled && mb.GetType().Name.StartsWith("CameraFilterPack", StringComparison.Ordinal))
+							cfpEnabled++;
+					}
+				}
+				double invF = 1.0 / _profFrames;
+				double avgTotal = _profAccumMs * invF;
+				double avgK = _profKernelMs * invF;
+				double avgU = _profUploadMs * invF;
+				double avgP = Math.Max(0.0, avgTotal - avgK - avgU);
+				Main.Logger?.Log($"[VirtualDeco] perf frames={_profFrames} avgMs={avgTotal:F2} (pack={avgP:F2} kern={avgK:F2} upl={avgU:F2}) maxMs={_profMaxMs:F2} packedQ={_profPackedQuads / _profFrames} drawnQ={_profDrawnQuads / _profFrames} batches={_activeBatchCount} atlasPages={_atlasPages.Count} atlased={_atlasedSlotCount}/{_slots.Count} occCore={_opaqueCoreSlotCount} cfp={cfpEnabled} depthMode={cam.depthTextureMode}");
+				_profAccumMs = _profMaxMs = _profPackMs = _profKernelMs = _profUploadMs = 0;
+				_profPackedQuads = _profDrawnQuads = 0;
+				_profFrames = 0;
+			}
+
+			if (diagLog)
+			{
+				Main.Logger?.Log($"[VirtualDeco] frame={_diagFrames} store={store.Count} drawn={totalDrawn} packed={totalPacked} batches={_activeBatchCount} atlasPages={_atlasPages.Count} atlased={_atlasedSlotCount}/{_slots.Count} native={usedNativeAny} cam=({camPos.x:F1},{camPos.y:F1},{camPos.z:F1}) rot={camRotDeg:F1} ortho={ortho:F2} aspect={aspect:F2}");
+			}
+		}
+
+		/// <summary>Editor mouse hit-test against unhydrated virtual decorations (same quad math as rendering).</summary>
+		public static bool TryPick(VirtualDecoStore? store, Vector2 world, out int bestIdx)
+		{
+			bestIdx = -1;
+			if (store == null || store.Count == 0) return false;
+			var scrCam = scrCamera.instance;
+			var cam = scrCam != null ? scrCam.camobj : null;
+			if (cam == null) return false;
+
+			var camTr = cam.transform;
+			Vector3 camPos = camTr.position;
+			float camRotDeg = camTr.eulerAngles.z;
+			float camRad = camRotDeg * (float)(Math.PI / 180.0);
+			float camCos = (float)Math.Cos(camRad);
+			float camSin = (float)Math.Sin(camRad);
+			float ortho = cam.orthographicSize;
+			float aspect = cam.aspect > 1e-4f ? cam.aspect : (float)Screen.width / Math.Max(1, Screen.height);
+			float invAspect = 1f / Math.Max(1e-5f, aspect);
+			float screenW = 2f * ortho * aspect;
+			float screenH = 2f * ortho;
+
+			float camZoom = 100f;
+			if (ADOBase.customLevel != null && ADOBase.customLevel.levelData != null)
+				camZoom = Math.Max(1e-4f, ADOBase.customLevel.levelData.camZoom);
+			float lockScaleFactor = ortho * 0.2f / (camZoom * 0.01f);
+
+			var states = store.States;
+			var metas = store.Metas;
+			int count = store.Count;
+			float bestScore = float.NegativeInfinity;
+
+			for (int i = 0; i < count; i++)
+			{
+				ref var s = ref states[i];
+				if (s.Hydrated != 0 || s.Visible == 0) continue;
+				float alpha = s.ColorA * s.Opacity;
+				if (alpha <= 0.0005f) continue;
+				ref var m = ref metas[i];
+				int pickSlotId = s.TextureSlot == -1 ? m.TextureSlotId : s.TextureSlot;
+				if ((uint)pickSlotId >= (uint)_slots.Count) continue;
+				var slot = _slots[pickSlotId];
+
+				float trueSX = m.ScaleMultiplier * m.TexScaleMultX;
+				float trueSY = m.ScaleMultiplier * m.TexScaleMultY;
+				if (Math.Abs(trueSX) < 1e-6f) trueSX = 1f;
+				if (Math.Abs(trueSY) < 1e-6f) trueSY = 1f;
+
+				uint flags = QuadBuildFlags.Visible;
+				if (m.PlacementType == VirtualPlacement.Camera || m.PlacementType == VirtualPlacement.CameraAspect)
+				{
+					flags |= QuadBuildFlags.ClampScreen;
+					if (m.PlacementType == VirtualPlacement.CameraAspect)
+						flags |= QuadBuildFlags.CameraAspect;
+				}
+				if (m.LockRotation != 0) flags |= QuadBuildFlags.LockRotation;
+				if (m.LockScale != 0) flags |= QuadBuildFlags.LockScale;
+
+				float parOffScale = (m.LockScale != 0 ? lockScaleFactor : 1f) * m.ScaleMultiplier;
+				float ratioX = m.DecorRatioX > 0.0001f ? m.DecorRatioX : 1f;
+				float ratioY = m.DecorRatioY > 0.0001f ? m.DecorRatioY : 1f;
+				float posX = s.PosX;
+				float posY = s.PosY;
+				float pivotX = (s.PivotX + m.CropPivotOffX) / trueSX;
+				float pivotY = (s.PivotY + m.CropPivotOffY) / trueSY;
+				float parX = m.ParallaxX;
+				float parY = m.ParallaxY;
+				float parOffX = m.ParallaxOffsetX * parOffScale;
+				float parOffY = m.ParallaxOffsetY * parOffScale;
+				float rotDeg = m.StartRot + s.RotZ;
+				float scaleX = s.ScaleX * trueSX;
+				float scaleY = s.ScaleY * trueSY;
+
+				float wx, wy;
+				if ((flags & QuadBuildFlags.ClampScreen) != 0)
+				{
+					float sxp = s.PosX + s.PivotX;
+					float syp = s.PosY + s.PivotY;
+					if ((flags & QuadBuildFlags.CameraAspect) != 0)
+						sxp *= invAspect;
+					float lx = (sxp / 20.0f) * screenW;
+					float ly = (syp / 20.0f) * screenH;
+					float rx = lx * camCos - ly * camSin;
+					float ry = lx * camSin + ly * camCos;
+					wx = camPos.x + rx + parOffX;
+					wy = camPos.y + ry + parOffY;
+				}
+				else
+				{
+					wx = (camPos.x - posX) * parX + posX + parOffX;
+					wy = (camPos.y - posY) * parY + posY + parOffY;
+				}
+
+				float csm = (flags & QuadBuildFlags.LockScale) != 0 ? lockScaleFactor : 1f;
+				float sx = scaleX * csm;
+				float sy = scaleY * csm;
+				float deg = rotDeg + ((flags & QuadBuildFlags.LockRotation) != 0 ? camRotDeg : 0f);
+				float rad = deg * (float)(Math.PI / 180.0);
+				float sinR = (float)Math.Sin(rad);
+				float cosR = (float)Math.Cos(rad);
+
+				float cx0 = (pivotX + slot.TrimOffX * ratioX - slot.HalfW * ratioX) * sx;
+				float cx1 = (pivotX + slot.TrimOffX * ratioX + slot.HalfW * ratioX) * sx;
+				float cy0 = (pivotY + slot.TrimOffY * ratioY - slot.HalfH * ratioY) * sy;
+				float cy1 = (pivotY + slot.TrimOffY * ratioY + slot.HalfH * ratioY) * sy;
+
+				float dx = world.x - wx;
+				float dy = world.y - wy;
+				float lx2 = dx * cosR + dy * sinR;
+				float ly2 = -dx * sinR + dy * cosR;
+				float minX = Math.Min(cx0, cx1), maxX = Math.Max(cx0, cx1);
+				float minY = Math.Min(cy0, cy1), maxY = Math.Max(cy0, cy1);
+				if (lx2 < minX || lx2 > maxX || ly2 < minY || ly2 > maxY) continue;
+
+				// Same ordering as RenderFrame buckets: negative depth = Default (front),
+				// non-negative = Bg (back); higher sortingOrder draws on top.
+				int depth = s.Depth;
+				float score = depth < 0 ? 2000000f - depth : -depth;
+				if (score > bestScore)
+				{
+					bestScore = score;
+					bestIdx = i;
+				}
+			}
+			return bestIdx >= 0;
 		}
 
 		public static void Clear()
 		{
-			for (int i = 0; i < _buckets.Count; i++)
+			for (int i = 0; i < _batchPool.Count; i++)
 			{
-				var b = _buckets[i];
+				var b = _batchPool[i];
 				if (b.Mesh != null) UnityEngine.Object.Destroy(b.Mesh);
 				if (b.GO != null) UnityEngine.Object.Destroy(b.GO);
 			}
-			_buckets.Clear();
-			_bucketMap.Clear();
+			_batchPool.Clear();
+			_activeBatchCount = 0;
+			_layerMembersBg.Clear();
+			_layerMembersDefault.Clear();
+			_vanillaOrdersBg.Clear();
+			_vanillaOrdersDefault.Clear();
 
-			for (int i = 0; i < _freePool.Count; i++)
+			for (int i = 0; i < _atlasPages.Count; i++)
 			{
-				var b = _freePool[i];
-				if (b.Mesh != null) UnityEngine.Object.Destroy(b.Mesh);
-				if (b.GO != null) UnityEngine.Object.Destroy(b.GO);
+				var p = _atlasPages[i];
+				if (p.Material != null) UnityEngine.Object.Destroy(p.Material);
+				if (p.RT != null)
+				{
+					p.RT.Release();
+					UnityEngine.Object.Destroy(p.RT);
+				}
 			}
-			_freePool.Clear();
+			_atlasPages.Clear();
+			_atlasedSlotCount = 0;
+			_opaqueCoreSlotCount = 0;
+			if (_blitMat != null)
+			{
+				UnityEngine.Object.Destroy(_blitMat);
+				_blitMat = null;
+			}
 
 			for (int i = 0; i < _slots.Count; i++)
 			{
@@ -583,7 +1663,10 @@ namespace Iridium.Patches.Optimizer
 			}
 			_slots.Clear();
 			_slotMap.Clear();
+			QuadBatchKernel.ReleasePinnedBuffers();
 			_structuralDirty = true;
+			_anyItemDirty = true;
+			_hasLastFrameParams = false;
 			LastDrawnQuads = 0;
 		}
 	}

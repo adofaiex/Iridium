@@ -28,6 +28,8 @@ namespace Iridium.Playback
 		private float[] _fallbackRects = Array.Empty<float>();
 		private int _fallbackCount;
 		private bool _useNative;
+		private uint[]? _pinnedOutArr;
+		private GCHandle _pinnedOutHandle;
 
 		public bool UsingNative => _useNative;
 		public int Count => _useNative && _countFn != null ? (int)_countFn() : _fallbackCount;
@@ -116,15 +118,15 @@ namespace Iridium.Playback
 				if (cap == 0)
 					return _query(minX, minY, maxX, maxY, IntPtr.Zero, 0);
 
-				var handle = GCHandle.Alloc(outIds, GCHandleType.Pinned);
-				try
+				// Reuse the pinned query buffer across frames: allocating/freeing a GCHandle
+				// every LateUpdate was producing GC pressure on large charts.
+				if (!ReferenceEquals(_pinnedOutArr, outIds))
 				{
-					return _query(minX, minY, maxX, maxY, handle.AddrOfPinnedObject(), (uint)cap);
+					if (_pinnedOutHandle.IsAllocated) _pinnedOutHandle.Free();
+					_pinnedOutHandle = GCHandle.Alloc(outIds, GCHandleType.Pinned);
+					_pinnedOutArr = outIds;
 				}
-				finally
-				{
-					handle.Free();
-				}
+				return _query(minX, minY, maxX, maxY, _pinnedOutHandle.AddrOfPinnedObject(), (uint)cap);
 			}
 
 			int total = 0;
@@ -143,6 +145,13 @@ namespace Iridium.Playback
 				}
 			}
 			return total;
+		}
+
+		/// <summary>Releases the cached pinned query buffer (call when the owning session ends).</summary>
+		public void ReleaseQueryBuffer()
+		{
+			if (_pinnedOutHandle.IsAllocated) _pinnedOutHandle.Free();
+			_pinnedOutArr = null;
 		}
 	}
 }

@@ -12,6 +12,8 @@ namespace Iridium.Playback
 		public const uint CameraAspect = 1u << 3;
 		public const uint LockRotation = 1u << 4;
 		public const uint LockScale = 1u << 5;
+		public const uint FullyOpaque = 1u << 6;
+		public const uint OccluderOnly = 1u << 7;
 	}
 
 	/// <summary>
@@ -89,6 +91,29 @@ namespace Iridium.Playback
 		private static BuildFn? _nativeBuild;
 		private static bool _nativeFailed;
 
+		// Cached pinned handles for the caller's reusable scratch buffers.
+		// Previously every bucket called GCHandle.Alloc/Free 4x per frame (~4,056x/frame on Arche!).
+		private static VirtualQuadInput[]? _pinItemsRef;
+		private static float[]? _pinVertsRef;
+		private static float[]? _pinUvsRef;
+		private static uint[]? _pinColsRef;
+		private static GCHandle _pinItems;
+		private static GCHandle _pinVerts;
+		private static GCHandle _pinUvs;
+		private static GCHandle _pinCols;
+
+		public static void ReleasePinnedBuffers()
+		{
+			if (_pinItems.IsAllocated) _pinItems.Free();
+			if (_pinVerts.IsAllocated) _pinVerts.Free();
+			if (_pinUvs.IsAllocated) _pinUvs.Free();
+			if (_pinCols.IsAllocated) _pinCols.Free();
+			_pinItemsRef = null;
+			_pinVertsRef = null;
+			_pinUvsRef = null;
+			_pinColsRef = null;
+		}
+
 		private const float DegToRad = (float)(Math.PI / 180.0);
 
 		public static bool NativeAvailable
@@ -107,7 +132,8 @@ namespace Iridium.Playback
 			try
 			{
 				if (!IridiumNative.Available) return;
-				_nativeBuild = IridiumNative.GetExport<BuildFn>("iridium_core_quad_batch_build");
+				_nativeBuild = IridiumNative.GetExport<BuildFn>("iridium_core_quad_batch_build_occluded")
+					?? IridiumNative.GetExport<BuildFn>("iridium_core_quad_batch_build");
 			}
 			catch
 			{
@@ -133,19 +159,39 @@ namespace Iridium.Playback
 			if (_nativeBuild != null && !_nativeFailed)
 			{
 				var camCopy = cam;
-				GCHandle hItems = GCHandle.Alloc(items, GCHandleType.Pinned);
-				GCHandle hVerts = GCHandle.Alloc(outVertsXyz, GCHandleType.Pinned);
-				GCHandle hUvs = GCHandle.Alloc(outUvsXy, GCHandleType.Pinned);
-				GCHandle hCols = GCHandle.Alloc(outColorsRgba, GCHandleType.Pinned);
+				if (!ReferenceEquals(_pinItemsRef, items))
+				{
+					if (_pinItems.IsAllocated) _pinItems.Free();
+					_pinItems = GCHandle.Alloc(items, GCHandleType.Pinned);
+					_pinItemsRef = items;
+				}
+				if (!ReferenceEquals(_pinVertsRef, outVertsXyz))
+				{
+					if (_pinVerts.IsAllocated) _pinVerts.Free();
+					_pinVerts = GCHandle.Alloc(outVertsXyz, GCHandleType.Pinned);
+					_pinVertsRef = outVertsXyz;
+				}
+				if (!ReferenceEquals(_pinUvsRef, outUvsXy))
+				{
+					if (_pinUvs.IsAllocated) _pinUvs.Free();
+					_pinUvs = GCHandle.Alloc(outUvsXy, GCHandleType.Pinned);
+					_pinUvsRef = outUvsXy;
+				}
+				if (!ReferenceEquals(_pinColsRef, outColorsRgba))
+				{
+					if (_pinCols.IsAllocated) _pinCols.Free();
+					_pinCols = GCHandle.Alloc(outColorsRgba, GCHandleType.Pinned);
+					_pinColsRef = outColorsRgba;
+				}
 				try
 				{
 					int rc = _nativeBuild(
-						hItems.AddrOfPinnedObject(),
+						_pinItems.AddrOfPinnedObject(),
 						(uint)count,
 						ref camCopy,
-						hVerts.AddrOfPinnedObject(),
-						hUvs.AddrOfPinnedObject(),
-						hCols.AddrOfPinnedObject(),
+						_pinVerts.AddrOfPinnedObject(),
+						_pinUvs.AddrOfPinnedObject(),
+						_pinCols.AddrOfPinnedObject(),
 						(uint)maxQuads,
 						out uint written);
 					if (rc == 0)
@@ -158,13 +204,6 @@ namespace Iridium.Playback
 				catch
 				{
 					_nativeFailed = true;
-				}
-				finally
-				{
-					hItems.Free();
-					hVerts.Free();
-					hUvs.Free();
-					hCols.Free();
 				}
 			}
 
@@ -196,7 +235,7 @@ namespace Iridium.Playback
 			{
 				ref var item = ref items[i];
 				uint flags = item.Flags;
-				if ((flags & QuadBuildFlags.Visible) == 0 || (flags & QuadBuildFlags.Hydrated) != 0)
+				if ((flags & QuadBuildFlags.Visible) == 0 || (flags & QuadBuildFlags.Hydrated) != 0 || (flags & QuadBuildFlags.OccluderOnly) != 0)
 					continue;
 				if ((item.ColorRgba >> 24) == 0)
 					continue;

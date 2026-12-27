@@ -91,7 +91,7 @@ namespace Iridium.Patches
         /// <summary>
         /// 通过纹理获取 ratio，先尝试 texture.name，再尝试 textureNameMap
         /// </summary>
-        private static bool TryGetDecorRatioForTexture(Texture2D tex, out Vector3 scale)
+        internal static bool TryGetDecorRatioForTexture(Texture2D tex, out Vector3 scale)
         {
             if (tex == null)
             {

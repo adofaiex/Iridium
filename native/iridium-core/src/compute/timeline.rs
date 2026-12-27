@@ -260,6 +260,20 @@ impl TimelineEngine {
                 }
             }
             if lo == 0 {
+                // Before this slot's first segment: restore its initial `start_val`
+                // if a previous tick/scrub had already moved it past the first segment.
+                if self.last_val[s_idx].is_some() {
+                    let val = self.segments[base].start_val;
+                    self.emit_if_changed(
+                        s_idx,
+                        val,
+                        out_entity_ids,
+                        out_channels,
+                        out_values,
+                        &mut written,
+                        max_out,
+                    );
+                }
                 continue;
             }
             let pick = base + lo - 1;
@@ -440,5 +454,31 @@ mod tests {
         assert_eq!(n2, 0);
         let n3 = eng.scrub(0.0, &mut ids, &mut chs, &mut vals);
         assert_eq!(n3, 3);
+    }
+
+    #[test]
+    fn scrub_before_first_segment_restores_start_val() {
+        let segs = [
+            seg(7, 13, 10.0, 10.0, 0.0, 1.0), // hidden -> visible at t=10
+            seg(8, 13, 10.0, 10.0, 1.0, 0.0), // visible -> hidden at t=10
+        ];
+        let mut eng = TimelineEngine::new(&segs);
+        let mut ids = [0u32; 8];
+        let mut chs = [0u8; 8];
+        let mut vals = [0f32; 8];
+
+        // Stale forward jump (e.g. t=81.860 on first editor frame)
+        let n1 = eng.tick(81.86, &mut ids, &mut chs, &mut vals);
+        assert_eq!(n1, 2);
+
+        // Rewind to t=1.18 before first segment: MUST restore start_val for both slots
+        let n2 = eng.tick(1.18, &mut ids, &mut chs, &mut vals);
+        assert_eq!(n2, 2);
+        assert_eq!(vals[0], 0.0);
+        assert_eq!(vals[1], 1.0);
+
+        // Subsequent rewind to -1.915 emits nothing (already restored)
+        let n3 = eng.tick(-1.915, &mut ids, &mut chs, &mut vals);
+        assert_eq!(n3, 0);
     }
 }

@@ -26,6 +26,8 @@ namespace Iridium.Playback
 		public const byte CamPosY = 15;
 		public const byte CamRotZ = 16;
 		public const byte CamZoom = 17;
+		/// <summary>Virtual decoration texture slot override (decorationImage swaps).</summary>
+		public const byte ImageSlot = 18;
 	}
 
 	/// <summary>

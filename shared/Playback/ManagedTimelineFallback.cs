@@ -143,7 +143,15 @@ namespace Iridium.Playback
 					else
 						hi = mid;
 				}
-				if (lo == 0) continue;
+				if (lo == 0)
+				{
+					if (_hasLastVal[sIdx])
+					{
+						float startVal = _segments[slot.Start].StartVal;
+						EmitIfChanged(sIdx, startVal, outEntityIds, outChannels, outValues, ref written, maxOut);
+					}
+					continue;
+				}
 
 				float val = EvalSegment(ref _segments[slot.Start + lo - 1], time);
 				EmitIfChanged(sIdx, val, outEntityIds, outChannels, outValues, ref written, maxOut);

@@ -38,6 +38,9 @@ namespace Iridium.Playback
 		public float ScaleMultiplier;
 		public float TexScaleMultX;
 		public float TexScaleMultY;
+		/// <summary>Compensation for TextureOptimizationPatch resizing a texture by divideBy.</summary>
+		public float DecorRatioX;
+		public float DecorRatioY;
 		public int BaseDepth;
 		public int ParentFloorNum;
 		public int TextureSlotId;
@@ -68,6 +71,8 @@ namespace Iridium.Playback
 		public object?[] SourceEvents => _sourceEvents;
 		public int Count => _count;
 		public int HydratedCount => _hydratedCount;
+		/// <summary>Bumped whenever any render-visible state changes; lets the renderer skip idle frames.</summary>
+		public int Version { get; private set; }
 
 		public VirtualDecoStore(int initialCapacity = 0)
 		{
@@ -112,7 +117,8 @@ namespace Iridium.Playback
 				Visible = meta.BaseVisible,
 				Hydrated = 0,
 				Pinned = 0,
-				DirtyFlags = 0
+				DirtyFlags = 0,
+				TextureSlot = -1
 			};
 
 			if (sourceEvent != null && !_eventToIndex.ContainsKey(sourceEvent))
@@ -133,6 +139,7 @@ namespace Iridium.Playback
 			}
 
 			_count = idx + 1;
+			Version++;
 			return idx;
 		}
 
@@ -154,6 +161,7 @@ namespace Iridium.Playback
 		{
 			if ((uint)idx >= (uint)_count) return false;
 			ref var s = ref _states[idx];
+			Version++;
 			switch (channel)
 			{
 				case TimelineChannel.PosX: s.PosX = value; return false;
@@ -181,6 +189,16 @@ namespace Iridium.Playback
 				case TimelineChannel.Visible:
 					s.Visible = value >= 0.5f ? (byte)1 : (byte)0;
 					return false;
+				case TimelineChannel.ImageSlot:
+				{
+					int newSlot = (int)Math.Round(value);
+					if (newSlot != s.TextureSlot)
+					{
+						s.TextureSlot = newSlot;
+						return true; // renderer structure changed (slot bucket)
+					}
+					return false;
+				}
 				default:
 					return false;
 			}
@@ -211,11 +229,13 @@ namespace Iridium.Playback
 					Visible = m.BaseVisible,
 					Hydrated = hydrated,
 					Pinned = pinned,
-					DirtyFlags = 0
+					DirtyFlags = 0,
+					TextureSlot = -1
 				};
 			}
 			if (!preserveHydrated)
 				_hydratedCount = 0;
+			Version++;
 		}
 
 		public bool TryGetIndexByEvent(object? sourceEvent, out int index)
@@ -244,6 +264,7 @@ namespace Iridium.Playback
 			{
 				_states[idx].Hydrated = 1;
 				_hydratedCount++;
+				Version++;
 			}
 		}
 
@@ -256,6 +277,7 @@ namespace Iridium.Playback
 			_states = Array.Empty<DecoState>();
 			_metas = Array.Empty<VirtualDecoMeta>();
 			_sourceEvents = Array.Empty<object?>();
+			Version++;
 		}
 	}
 }

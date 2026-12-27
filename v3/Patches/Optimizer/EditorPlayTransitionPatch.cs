@@ -27,12 +27,12 @@ namespace Iridium.Patches.Optimizer
 	{
 		#region Types
 
-		private const byte KindMoveDeco = 0;
-		private const byte KindMoveTrack = 1;
+		internal const byte KindMoveDeco = 0;
+		internal const byte KindMoveTrack = 1;
 		private const byte KindFloorAppear = 2;
 		private const byte KindFloorDisappear = 3;
 
-		private struct VirtualVfxEntry
+		internal struct VirtualVfxEntry
 		{
 			public double StartTime;
 			public int SeqID;
@@ -43,6 +43,9 @@ namespace Iridium.Patches.Optimizer
 			public float Duration;
 			public int AnimType;
 			public byte Kind;
+			// Set by CustomPlaybackEnginePatch when it compiled this MoveTrack/MoveDecorations
+			// entry into its own timeline; the editor virtual host must not execute it again.
+			public bool OwnedByCustomEngine;
 		}
 
 		private struct VirtualAppearSetup
@@ -130,8 +133,8 @@ namespace Iridium.Patches.Optimizer
 		private static readonly ConditionalWeakTable<scrFloor, ffxChangeTrack> _changeTrackCache = new();
 
 		// Virtual VFX timeline
-		private static VirtualVfxEntry[] _virtualTimeline = Array.Empty<VirtualVfxEntry>();
-		private static int _virtualCount;
+		internal static VirtualVfxEntry[] _virtualTimeline = Array.Empty<VirtualVfxEntry>();
+		internal static int _virtualCount;
 		private static int _virtualCursor;
 		private static GameObject? _virtualHostGO;
 		private static ffxMoveDecorationsPlus? _virtualMoveDeco;
@@ -517,6 +520,11 @@ namespace Iridium.Patches.Optimizer
 
 		private static void AppendVirtualEntry(VirtualVfxEntry entry)
 		{
+			// If the custom playback engine is latched on for this session, it will compile
+			// MoveTrack/MoveDecorations into its own timeline; skip the editor virtual host
+			// from the very start so the initial ScrubToTime(0) cannot hydrate virtual decorations.
+			if ((entry.Kind == KindMoveDeco || entry.Kind == KindMoveTrack) && CustomPlaybackEnginePatch.IsEngineActiveNow)
+				entry.OwnedByCustomEngine = true;
 			if (_virtualCount >= _virtualTimeline.Length)
 			{
 				int newCap = _virtualTimeline.Length == 0 ? 1024 : _virtualTimeline.Length * 2;
@@ -561,8 +569,10 @@ namespace Iridium.Patches.Optimizer
 			return true;
 		}
 
-		private static ffxPlusBase? PrepareVirtualHost(ref VirtualVfxEntry entry, List<scrFloor> floors)
+		internal static ffxPlusBase? PrepareVirtualHost(ref VirtualVfxEntry entry, List<scrFloor> floors, bool ignoreOwnership = false)
 		{
+			if (!ignoreOwnership && entry.OwnedByCustomEngine && CustomPlaybackEnginePatch.IsEngineActiveNow)
+				return null;
 			EnsureVirtualHosts();
 			if (entry.Kind == KindFloorAppear)
 			{

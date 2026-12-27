@@ -413,11 +413,14 @@ namespace Iridium.Patches.Optimizer
 
 				if (FastChartLoadingPatch.TryConsumePrefetchedTexture(
 					filePath, out var prePixels, out bool preHasAlpha, out var preRaw,
-					out int pOrigW, out int pOrigH, out int pNewW, out int pNewH))
+					out int pOrigW, out int pOrigH, out int pNewW, out int pNewH,
+					out var preLayout, out bool preHasLayout))
 				{
 					if (prePixels != null && prePixels.Length > 0 && pNewW > 0 && pNewH > 0)
 					{
 						var preTex = UploadRawPixelTexture(filePath, prePixels, preHasAlpha, pOrigW, pOrigH, pNewW, pNewH, dontCompress);
+						if (preHasLayout)
+							VirtualDecoRenderer.StoreLayout(preTex, preLayout);
 						status = LoadResult.Successful;
 						__result = preTex;
 						return false;
@@ -609,6 +612,7 @@ namespace Iridium.Patches.Optimizer
 
 				tex.name = filePath;
 				tex.wrapMode = TextureWrapMode.Repeat;
+				VirtualDecoRenderer.PrecomputeLayout(tex);
 
 				if (!dontCompress && tex.isReadable)
 				{
@@ -725,6 +729,7 @@ namespace Iridium.Patches.Optimizer
 					var optimized = OptimizerShared.CreateProcessedTexture(__result, newW, newH);
 					if (optimized != null)
 					{
+						VirtualDecoRenderer.PrecomputeLayout(optimized);
 						float avgRatio = ((float)__result.width / newW + (float)__result.height / newH) * 0.5f;
 						OptimizerShared.RecordDecorRatio(optimized, texName, new Vector3(avgRatio, avgRatio, 1f));
 						if (!Main.Settings.optimizer.dontCompress)
@@ -758,6 +763,8 @@ namespace Iridium.Patches.Optimizer
 
 				if (!resized)
 				{
+					if (__result.isReadable)
+						VirtualDecoRenderer.PrecomputeLayout(__result);
 					OptimizerShared.RecordDecorRatio(__result, texName, Vector3.one);
 					try { OptimizerShared.textureNameMap.Add(__result, texName); } catch { }
 					if (!Main.Settings.optimizer.dontCompress)

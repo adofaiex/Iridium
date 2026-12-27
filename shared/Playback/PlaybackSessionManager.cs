@@ -86,7 +86,10 @@ namespace Iridium.Playback
 			Func<int, float, float, float>? managedEaseEval = null)
 		{
 			DisposeActiveEngine();
-			int cap = Math.Max(maxDeltaCapacity, Math.Min(65536, Math.Max(1024, segments.Length)));
+			// Scrub/Tick emit at most one delta per unique (entity, channel) slot; that count can
+			// exceed 65k on heavy charts (e.g. 23k virtual decorations x several channels), so a
+			// fixed 65k cap silently truncates and leaves most entities stuck at their initial state.
+			int cap = Math.Max(maxDeltaCapacity, Math.Max(1024, segments.Length));
 			var engine = new PlaybackTimelineEngine(segments, cap, TryGetNativeBindings(), managedEaseEval);
 			ActiveEngine = engine;
 			Main.Logger?.Log($"[PlaybackEngine] Installed timeline: {segments.Length} segment(s), backend={(engine.UsingNative ? "rust" : "managed")}");

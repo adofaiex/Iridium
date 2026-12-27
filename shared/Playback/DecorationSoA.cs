@@ -53,6 +53,8 @@ namespace Iridium.Playback
 		public byte Hydrated;
 		public byte Pinned;
 		public byte DirtyFlags;
+		// -1 = use meta.TextureSlotId; -2 = hidden/null sprite; >=0 = runtime swapped slot.
+		public int TextureSlot;
 
 		public const byte DirtyPos = 1 << 0;
 		public const byte DirtyPivot = 1 << 1;

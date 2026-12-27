@@ -14,6 +14,9 @@ namespace Iridium.Playback
 		private ulong _nativeHandle;
 		private readonly ManagedTimelineFallback? _fallback;
 		private bool _disposed;
+		private GCHandle _pinIds;
+		private GCHandle _pinChs;
+		private GCHandle _pinVals;
 
 		public bool UsingNative => _nativeHandle != 0;
 
@@ -36,7 +39,14 @@ namespace Iridium.Playback
 			{
 				_native = nativeBindings;
 				if (TryCreateNative(segments, out _nativeHandle))
+				{
+					// Pin the reusable delta buffers once; CallNative previously allocated
+					// three GCHandles on every Tick (every frame).
+					_pinIds = GCHandle.Alloc(OutEntityIds, GCHandleType.Pinned);
+					_pinChs = GCHandle.Alloc(OutChannels, GCHandleType.Pinned);
+					_pinVals = GCHandle.Alloc(OutValues, GCHandleType.Pinned);
 					return;
+				}
 				_nativeHandle = 0;
 			}
 
@@ -94,17 +104,14 @@ namespace Iridium.Playback
 
 		private int CallNative(NativeTimelineBindings.EvalFn fn, double time)
 		{
-			var pinIds = GCHandle.Alloc(OutEntityIds, GCHandleType.Pinned);
-			var pinChs = GCHandle.Alloc(OutChannels, GCHandleType.Pinned);
-			var pinVals = GCHandle.Alloc(OutValues, GCHandleType.Pinned);
 			try
 			{
 				int rc = fn(
 					_nativeHandle,
 					time,
-					pinIds.AddrOfPinnedObject(),
-					pinChs.AddrOfPinnedObject(),
-					pinVals.AddrOfPinnedObject(),
+					_pinIds.AddrOfPinnedObject(),
+					_pinChs.AddrOfPinnedObject(),
+					_pinVals.AddrOfPinnedObject(),
 					(uint)OutEntityIds.Length,
 					out uint count);
 				return rc == 0 ? (int)count : 0;
@@ -112,12 +119,6 @@ namespace Iridium.Playback
 			catch
 			{
 				return 0;
-			}
-			finally
-			{
-				if (pinIds.IsAllocated) pinIds.Free();
-				if (pinChs.IsAllocated) pinChs.Free();
-				if (pinVals.IsAllocated) pinVals.Free();
 			}
 		}
 
@@ -130,6 +131,9 @@ namespace Iridium.Playback
 				try { _native.Destroy(_nativeHandle); } catch { }
 				_nativeHandle = 0;
 			}
+			if (_pinIds.IsAllocated) _pinIds.Free();
+			if (_pinChs.IsAllocated) _pinChs.Free();
+			if (_pinVals.IsAllocated) _pinVals.Free();
 		}
 	}
 }

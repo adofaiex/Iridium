@@ -57,6 +57,8 @@ namespace Iridium.Patches.Optimizer
 			public bool HasAlpha;
 			public byte[]? RawFileBytes;
 			public int OrigW, OrigH, NewW, NewH;
+			public VirtualDecoRenderer.RawLayout Layout;
+			public bool HasLayout;
 		}
 
 		private static readonly ConcurrentDictionary<string, PrefetchedImage> _prefetchedByPath =
@@ -432,12 +434,16 @@ namespace Iridium.Patches.Optimizer
 			out int origW,
 			out int origH,
 			out int newW,
-			out int newH)
+			out int newH,
+			out VirtualDecoRenderer.RawLayout preLayout,
+			out bool hasLayout)
 		{
 			rawPixels = null;
 			hasAlpha = false;
 			rawFileBytes = null;
 			origW = origH = newW = newH = 0;
+			preLayout = default;
+			hasLayout = false;
 
 			if (!_inFastChartLoad || string.IsNullOrEmpty(filePath))
 				return false;
@@ -456,6 +462,8 @@ namespace Iridium.Patches.Optimizer
 			origH = entry.OrigH;
 			newW = entry.NewW;
 			newH = entry.NewH;
+			preLayout = entry.Layout;
+			hasLayout = entry.HasLayout;
 			return true;
 		}
 
@@ -606,7 +614,12 @@ namespace Iridium.Patches.Optimizer
 							byte[]? rawPixels = null;
 							bool hasAlpha = false;
 							int ow = 0, oh = 0, nw = 0, nh = 0;
-							if (shouldCpuResize && (!hybrid || raw.Length > HybridGpuMaxFileBytes))
+							// Decode/resize every image on the background workers, including the
+							// small "hybrid GPU lane" files. Previously those were only file-read
+							// here and then decoded/resized synchronously on the main thread the
+							// first time a decoration referenced them (100-300 ms each; the first
+							// ~400 decorations contain 164 new images => ~3 decos/second).
+							if (!dontCompress)
 							{
 								TextureOptimizationPatch.TryDecodeAndResizeToRawPixels(
 									raw, scaleFactor, alignTo4,
@@ -624,6 +637,12 @@ namespace Iridium.Patches.Optimizer
 								NewW = nw,
 								NewH = nh
 							};
+							if (rawPixels != null && nw > 0 && nh > 0)
+							{
+								// Scan alpha cells on the worker thread instead of the main thread.
+								entry.Layout = VirtualDecoRenderer.AnalyzeRawPixels(rawPixels, hasAlpha, nw, nh);
+								entry.HasLayout = true;
+							}
 							if (!_consumedOrAbandoned.ContainsKey(normPath) && _prefetchedByPath.TryAdd(normPath, entry))
 							{
 								if (_consumedOrAbandoned.ContainsKey(normPath) && _prefetchedByPath.TryRemove(normPath, out _))
@@ -1107,6 +1126,9 @@ namespace Iridium.Patches.Optimizer
 						idx++;
 						try
 						{
+							// Virtualized decorations short-circuit CreateDecoration; that path
+							// resolves sprites through the cached TextureManager table and never
+							// performs per-decoration FileInfo stats.
 							instance.decManager.CreateDecoration(nextEv, out _);
 						}
 						catch (Exception ex)
