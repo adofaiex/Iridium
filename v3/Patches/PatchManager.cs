@@ -186,6 +186,16 @@ namespace Iridium.Patches
 		/// <summary>Ancestor path conditions AND the patch's own Pre/Condition; nothing collected means always on.</summary>
 		private static Func<bool> BuildCondition(IriPatchAttribute attr, Dictionary<string, List<PatchInfo>> pathLookup)
 		{
+			var condition = BuildSettingsCondition(attr, pathLookup);
+			// A RequireMethod gate means "target missing on this build": never hold such a patch on.
+			if (!attr.HoldDuringPlaybackSession || !string.IsNullOrEmpty(attr.RequireMethod)) return condition;
+			// The engine latches per chart session; its patches must outlive a mid-chart toggle-off
+			// and are released by the next patch refresh after the session ends or re-latches off.
+			return () => condition() || Iridium.Playback.PlaybackSessionManager.IsSessionEngineActive;
+		}
+
+		private static Func<bool> BuildSettingsCondition(IriPatchAttribute attr, Dictionary<string, List<PatchInfo>> pathLookup)
+		{
 			if (attr.AlwaysOn) return () => true;
 
 			if (!string.IsNullOrEmpty(attr.RequireMethod))

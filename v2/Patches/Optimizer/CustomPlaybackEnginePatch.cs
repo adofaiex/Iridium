@@ -66,7 +66,16 @@ namespace Iridium.Patches.Optimizer
 		private static bool IsDesiredEnabled =>
 			Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.enableCustomPlaybackEngine;
 
-		internal static bool IsEngineActiveNow => IsDesiredEnabled && PlaybackSessionManager.IsSessionEngineActive;
+		// Follows the session latch only: a mid-chart toggle-off is deferred to the next chart load,
+		// so the live virtual decorations / compiled timeline keep running until then.
+		internal static bool IsEngineActiveNow => PlaybackSessionManager.IsSessionEngineActive;
+
+		/// <summary>Once the session no longer holds the engine, let a patch refresh drop the held patches.</summary>
+		private static void ReleaseHeldPatchesIfDisabled()
+		{
+			if (!IsDesiredEnabled && !PlaybackSessionManager.IsSessionEngineActive)
+				AsyncPatchManager.UpdateOptimizerPatchesAsync();
+		}
 
 		private static bool IsVirtualizationAllowed =>
 			PlaybackSessionManager.IsSessionEngineActive
@@ -1733,6 +1742,7 @@ namespace Iridium.Patches.Optimizer
 				_vanillaRequiredTags.Clear();
 				ClearVirtualState();
 				PlaybackSessionManager.BeginSession(IsDesiredEnabled);
+				ReleaseHeldPatchesIfDisabled();
 			}
 		}
 
@@ -1972,6 +1982,7 @@ namespace Iridium.Patches.Optimizer
 				_preScanArmed = false;
 				_floors = null;
 				PlaybackSessionManager.EndSession();
+				ReleaseHeldPatchesIfDisabled();
 			}
 		}
 

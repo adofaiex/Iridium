@@ -384,8 +384,11 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
             _definitions.Add(new PatchDef(typeof(EditorShortcutPatches.EditorShortcutUpdatePatch), () => Main.Settings.editorShortcuts.enableEditorShortcuts));
             _definitions.Add(new PatchDef(typeof(EditorShortcutPatches.FloorSelectCameraJumpPatch), () => Main.Settings.editorShortcuts.enableEditorShortcuts));
 
+            // The engine latches per chart session: keep its patches while the session holds it on,
+            // so a mid-chart toggle-off (or optimizer master off) cannot unpatch it under live virtual state.
             RegisterNestedPatches(typeof(CustomPlaybackEnginePatch),
-                () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.enableCustomPlaybackEngine);
+                () => (Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.enableCustomPlaybackEngine)
+                    || Iridium.Playback.PlaybackSessionManager.IsSessionEngineActive);
 
             var easingCond = () => Main.Settings.optimizer.enableCustomEasingEngine;
             RegisterNestedPatches(typeof(CustomEasingPatches), easingCond);
@@ -454,7 +457,10 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
                 typeof(LazyFloorNumberPatch),
                 typeof(DecodeAllocationPatch),
                 typeof(ChunkedFloorSpawnPatch),
-                typeof(UndoMemoryCapPatch)
+                typeof(UndoMemoryCapPatch),
+                // Without this the engine toggle never (un)patched at runtime in v2; safe now that
+                // its condition holds the patches for a latched session.
+                typeof(CustomPlaybackEnginePatch)
             };
 
             foreach (var def in _definitions)
