@@ -80,6 +80,8 @@ namespace Iridium.Patches.Optimizer
 			public float FullHalfH;
 			public float FullOffX;
 			public float FullOffY;
+			// Point-filtered private copy for an unsmoothed sprite that did not fit an atlas page.
+			public RenderTexture? OwnedTexture;
 		}
 
 		private sealed class AtlasShelf
@@ -95,6 +97,10 @@ namespace Iridium.Patches.Optimizer
 			public Material Material = null!;
 			public readonly List<AtlasShelf> Shelves = new();
 			public int UsedY;
+			// 3.3.1 point-samples unsmoothed decorations with the USE_POINT_SAMPLING material
+			// keyword (the source texture stays bilinear), which Sprites/Default ignores, so
+			// unsmoothed sprites live on their own point-filtered pages.
+			public bool Point;
 		}
 
 		private struct SlotKey : IEquatable<SlotKey>
@@ -338,15 +344,30 @@ namespace Iridium.Patches.Optimizer
 				hideFlags = HideFlags.HideAndDontSave
 			};
 
+			// Sub-quads can come from the shared layout cache; atlas packing rewrites their UVs,
+			// so give this slot its own copy (the same texture may get a smoothed and an unsmoothed slot).
+			if (subQuads != null) subQuads = (SubQuad[])subQuads.Clone();
+
+			bool point = !smoothing;
 			int atlasPageId = -1;
-			if (smoothing && key.RectW > 0 && key.RectH > 0 && key.RectW <= MaxAtlasDim && key.RectH <= MaxAtlasDim)
+			RenderTexture? ownedTexture = null;
+			if (key.RectW > 0 && key.RectH > 0 && key.RectW <= MaxAtlasDim && key.RectH <= MaxAtlasDim)
 			{
-				if (TryPackIntoAtlas(tex, key.RectX, key.RectY, key.RectW, key.RectH, texW, texH, isOpaque,
+				if (TryPackIntoAtlas(tex, key.RectX, key.RectY, key.RectW, key.RectH, texW, texH, isOpaque, point,
 					ref uvMinX, ref uvMinY, ref uvMaxX, ref uvMaxY, subQuads, out int packedPageId))
 				{
 					atlasPageId = packedPageId;
 					_atlasedSlotCount++;
 				}
+			}
+			if (point && atlasPageId < 0)
+			{
+				// Too large for a page (or pages full): sample a point-filtered copy instead of the
+				// shared bilinear texture, matching vanilla's point sampling.
+				ownedTexture = TryMakePointCopy(tex, key.RectX, key.RectY, key.RectW, key.RectH, texW, texH,
+					ref uvMinX, ref uvMinY, ref uvMaxX, ref uvMaxY, subQuads);
+				if (ownedTexture != null)
+					mat.mainTexture = ownedTexture;
 			}
 
 			if (hasOpaqueCore) _opaqueCoreSlotCount++;
@@ -376,7 +397,8 @@ namespace Iridium.Patches.Optimizer
 				FullHalfW = fullHalfW,
 				FullHalfH = fullHalfH,
 				FullOffX = fullOffX,
-				FullOffY = fullOffY
+				FullOffY = fullOffY,
+				OwnedTexture = ownedTexture
 			});
 			_slotMap[key] = id;
 			return id;
@@ -391,7 +413,7 @@ namespace Iridium.Patches.Optimizer
 			return true;
 		}
 
-		private static AtlasPage? AllocateAtlasRect(int w, int h, out int rx, out int ry, out int pageIdx)
+		private static AtlasPage? AllocateAtlasRect(int w, int h, bool point, out int rx, out int ry, out int pageIdx)
 		{
 			int pw = w + AtlasPadding * 2;
 			int ph = h + AtlasPadding * 2;
@@ -404,6 +426,7 @@ namespace Iridium.Patches.Optimizer
 			for (int i = 0; i < _atlasPages.Count; i++)
 			{
 				var p = _atlasPages[i];
+				if (p.Point != point) continue;
 				for (int si = 0; si < p.Shelves.Count; si++)
 				{
 					var sh = p.Shelves[si];
@@ -433,6 +456,7 @@ namespace Iridium.Patches.Optimizer
 			for (int i = 0; i < _atlasPages.Count; i++)
 			{
 				var p = _atlasPages[i];
+				if (p.Point != point) continue;
 				if (p.UsedY + ph <= AtlasPageSize)
 				{
 					var ns = new AtlasShelf { Y = p.UsedY, Height = ph, UsedX = pw };
@@ -455,7 +479,7 @@ namespace Iridium.Patches.Optimizer
 			var rt = new RenderTexture(AtlasPageSize, AtlasPageSize, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
 			{
 				hideFlags = HideFlags.HideAndDontSave,
-				filterMode = FilterMode.Bilinear,
+				filterMode = point ? FilterMode.Point : FilterMode.Bilinear,
 				wrapMode = TextureWrapMode.Clamp,
 				useMipMap = false,
 				autoGenerateMips = false
@@ -471,7 +495,7 @@ namespace Iridium.Patches.Optimizer
 				mainTexture = rt,
 				hideFlags = HideFlags.HideAndDontSave
 			};
-			var np = new AtlasPage { RT = rt, Material = mat };
+			var np = new AtlasPage { RT = rt, Material = mat, Point = point };
 			var firstShelf = new AtlasShelf { Y = 0, Height = ph, UsedX = pw };
 			np.Shelves.Add(firstShelf);
 			np.UsedY = ph;
@@ -485,7 +509,7 @@ namespace Iridium.Patches.Optimizer
 
 		private static bool TryPackIntoAtlas(
 			Texture2D tex, int rectX, int rectY, int rectW, int rectH,
-			float texW, float texH, bool isOpaque,
+			float texW, float texH, bool isOpaque, bool point,
 			ref float uvMinX, ref float uvMinY, ref float uvMaxX, ref float uvMaxY,
 			SubQuad[]? subQuads, out int pageIdx)
 		{
@@ -494,7 +518,7 @@ namespace Iridium.Patches.Optimizer
 			if (rectX < 0 || rectY < 0 || rectX + rectW > tex.width || rectY + rectH > tex.height)
 				return false;
 
-			var page = AllocateAtlasRect(rectW, rectH, out int rx, out int ry, out int pIdx);
+			var page = AllocateAtlasRect(rectW, rectH, point, out int rx, out int ry, out int pIdx);
 			if (page == null) return false;
 
 			float srcU0 = rectX / texW;
@@ -527,7 +551,8 @@ namespace Iridium.Patches.Optimizer
 			}
 
 			float invPage = 1f / AtlasPageSize;
-			float inset = (rectW >= 2 && rectH >= 2) ? 0.5f * invPage : 0f;
+			// The half-texel inset only guards bilinear edge bleed; point pages sample exact texels.
+			float inset = (!point && rectW >= 2 && rectH >= 2) ? 0.5f * invPage : 0f;
 			float dstU0 = rx * invPage + inset;
 			float dstV0 = ry * invPage + inset;
 			float dstUW = Math.Max(0f, rectW * invPage - inset * 2f);
@@ -551,6 +576,81 @@ namespace Iridium.Patches.Optimizer
 
 			pageIdx = pIdx;
 			return true;
+		}
+
+		private const int MaxPointCopyDim = 4096;
+
+		/// <summary>Copies a sprite rect 1:1 into its own point-filtered RenderTexture and remaps the
+		/// slot UVs onto it. Returns null (bilinear fallback) when it cannot be copied.</summary>
+		private static RenderTexture? TryMakePointCopy(
+			Texture2D tex, int rectX, int rectY, int rectW, int rectH, float texW, float texH,
+			ref float uvMinX, ref float uvMinY, ref float uvMaxX, ref float uvMaxY, SubQuad[]? subQuads)
+		{
+			if (rectW <= 0 || rectH <= 0 || rectW > MaxPointCopyDim || rectH > MaxPointCopyDim) return null;
+			if (rectX < 0 || rectY < 0 || rectX + rectW > tex.width || rectY + rectH > tex.height) return null;
+			if (!EnsureBlitMaterial()) return null;
+
+			RenderTexture? rt = null;
+			try
+			{
+				rt = new RenderTexture(rectW, rectH, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default)
+				{
+					hideFlags = HideFlags.HideAndDontSave,
+					filterMode = FilterMode.Point,
+					wrapMode = TextureWrapMode.Clamp,
+					useMipMap = false,
+					autoGenerateMips = false
+				};
+				rt.Create();
+
+				float srcU0 = rectX / texW;
+				float srcV0 = rectY / texH;
+				float srcU1 = (rectX + rectW) / texW;
+				float srcV1 = (rectY + rectH) / texH;
+
+				var prev = RenderTexture.active;
+				RenderTexture.active = rt;
+				GL.Clear(false, true, new Color(0f, 0f, 0f, 0f));
+				GL.PushMatrix();
+				GL.LoadPixelMatrix(0, rectW, 0, rectH);
+				_blitMat!.mainTexture = tex;
+				_blitMat.SetPass(0);
+				GL.Begin(GL.QUADS);
+				GL.TexCoord2(srcU0, srcV0); GL.Vertex3(0f, 0f, 0f);
+				GL.TexCoord2(srcU0, srcV1); GL.Vertex3(0f, rectH, 0f);
+				GL.TexCoord2(srcU1, srcV1); GL.Vertex3(rectW, rectH, 0f);
+				GL.TexCoord2(srcU1, srcV0); GL.Vertex3(rectW, 0f, 0f);
+				GL.End();
+				GL.PopMatrix();
+				RenderTexture.active = prev;
+
+				float srcUW = Math.Max(1e-6f, srcU1 - srcU0);
+				float srcVH = Math.Max(1e-6f, srcV1 - srcV0);
+				uvMinX = (uvMinX - srcU0) / srcUW;
+				uvMinY = (uvMinY - srcV0) / srcVH;
+				uvMaxX = (uvMaxX - srcU0) / srcUW;
+				uvMaxY = (uvMaxY - srcV0) / srcVH;
+				if (subQuads != null)
+				{
+					for (int i = 0; i < subQuads.Length; i++)
+					{
+						subQuads[i].UvMinX = (subQuads[i].UvMinX - srcU0) / srcUW;
+						subQuads[i].UvMinY = (subQuads[i].UvMinY - srcV0) / srcVH;
+						subQuads[i].UvMaxX = (subQuads[i].UvMaxX - srcU0) / srcUW;
+						subQuads[i].UvMaxY = (subQuads[i].UvMaxY - srcV0) / srcVH;
+					}
+				}
+				return rt;
+			}
+			catch
+			{
+				if (rt != null)
+				{
+					rt.Release();
+					UnityEngine.Object.Destroy(rt);
+				}
+				return null;
+			}
 		}
 
 		private static void TryAlphaTrim(
@@ -1914,6 +2014,12 @@ namespace Iridium.Patches.Optimizer
 			{
 				if (_slots[i].Material != null)
 					UnityEngine.Object.Destroy(_slots[i].Material);
+				var owned = _slots[i].OwnedTexture;
+				if (owned != null)
+				{
+					owned.Release();
+					UnityEngine.Object.Destroy(owned);
+				}
 			}
 			_slots.Clear();
 			_slotMap.Clear();
