@@ -341,6 +341,10 @@ namespace Iridium.Patches.Optimizer
 				hideFlags = HideFlags.HideAndDontSave
 			};
 
+			// Sub-quads can come from the shared layout cache; atlas packing rewrites their UVs in
+			// place, which poisoned the cache and garbled them on the next registration.
+			if (subQuads != null) subQuads = (SubQuad[])subQuads.Clone();
+
 			int atlasPageId = -1;
 			if (smoothing && key.RectW > 0 && key.RectH > 0 && key.RectW <= MaxAtlasDim && key.RectH <= MaxAtlasDim)
 			{
