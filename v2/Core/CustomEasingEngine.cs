@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
 
@@ -110,6 +111,8 @@ namespace Iridium.Core
             public Ease EaseType;             // 缓速类型
             public TweenState State;
             public bool IsKilled;
+            public object? Owner;
+            public int Channel;
 
             // 回调（使用 Action 避免闭包 GC）
             public Action<float>? OnUpdateFloat;     // float 更新回调
@@ -375,6 +378,26 @@ namespace Iridium.Core
             _pendingAdd.Clear();
         }
 
+        private static void KillForTarget(object owner, int channel)
+        {
+            KillIn(_activeTweens, owner, channel);
+            KillIn(_pendingAdd, owner, channel);
+        }
+
+        private static void KillIn(List<IrTween> tweens, object owner, int channel)
+        {
+            for (int i = 0; i < tweens.Count; i++)
+            {
+                var tween = tweens[i];
+                if (ReferenceEquals(tween.Owner, owner) && tween.Channel == channel)
+                {
+                    tween.IsKilled = true;
+                    tween.State = IrTween.TweenState.Killed;
+                    tweens[i] = tween;
+                }
+            }
+        }
+
         /// <summary>杀死所有活跃 Tweens，触发 OnComplete 使目标值到达终态（与 DOTween.KillAll 同步）。</summary>
         public static void KillAll()
         {
@@ -416,8 +439,9 @@ namespace Iridium.Core
         public static IrTween ToVector3(
             Func<Vector3> getter, Action<Vector3> setter,
             Vector3 endValue, float duration, Ease ease,
-            Action? onComplete = null)
+            Action? onComplete = null, object? owner = null, int channel = 0)
         {
+            if (owner != null) KillForTarget(owner, channel);
             var tween = new IrTween
             {
                 IsVector3 = true,
@@ -427,7 +451,9 @@ namespace Iridium.Core
                 EaseType = ease,
                 State = IrTween.TweenState.Running,
                 OnUpdateVec3 = setter,
-                OnComplete = onComplete
+                OnComplete = onComplete,
+                Owner = owner,
+                Channel = channel
             };
 
             _pendingAdd.Add(tween);
@@ -438,8 +464,9 @@ namespace Iridium.Core
         public static IrTween ToColor(
             Func<Color> getter, Action<Color> setter,
             Color endValue, float duration, Ease ease,
-            Action? onComplete = null)
+            Action? onComplete = null, object? owner = null, int channel = 0)
         {
+            if (owner != null) KillForTarget(owner, channel);
             var tween = new IrTween
             {
                 IsColor = true,
@@ -449,7 +476,9 @@ namespace Iridium.Core
                 EaseType = ease,
                 State = IrTween.TweenState.Running,
                 OnUpdateCol = setter,
-                OnComplete = onComplete
+                OnComplete = onComplete,
+                Owner = owner,
+                Channel = channel
             };
 
             _pendingAdd.Add(tween);
@@ -460,8 +489,9 @@ namespace Iridium.Core
         public static IrTween ToFrom(
             float startValue, Action<float> setter,
             float endValue, float duration, Ease ease,
-            Action? onComplete = null)
+            Action? onComplete = null, object? owner = null, int channel = 0)
         {
+            if (owner != null) KillForTarget(owner, channel);
             var tween = new IrTween
             {
                 StartValue = startValue,
@@ -470,7 +500,9 @@ namespace Iridium.Core
                 EaseType = ease,
                 State = IrTween.TweenState.Running,
                 OnUpdateFloat = setter,
-                OnComplete = onComplete
+                OnComplete = onComplete,
+                Owner = owner,
+                Channel = channel
             };
 
             _pendingAdd.Add(tween);

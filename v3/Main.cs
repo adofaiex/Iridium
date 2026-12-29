@@ -282,6 +282,7 @@ namespace Iridium
                 Patches.Optimizer.StaticDecorationBatcher.SetEnabled(false);
                 Modules.AsyncInputOptimize.Main.Disable();
                 Iridium.Patches.AsyncPatchManager.Stop();
+                Iridium.Patches.Optimizer.CustomPlaybackEnginePatch.PrepareForModDisable();
                 Iridium.Patches.PatchManager.UnpatchAll();
             }
         }

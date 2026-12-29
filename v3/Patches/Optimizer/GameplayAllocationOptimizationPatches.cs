@@ -16,7 +16,7 @@ namespace Iridium.Patches.Optimizer
         // Each nested patch class carries its own [IriPatch]: annotating only the outer class makes the
         // Harmony container skip them and the whole group reports NotFound.
 
-        private static readonly Collider2D[] _overlapBuffer = new Collider2D[64];
+        private static Collider2D[] _overlapBuffer = new Collider2D[64];
         private static readonly Collider2D[] _emptyColliders = new Collider2D[0];
 
         /// <summary>Zero-allocation OverlapCircleAll: shared empty array when there is no hit, exact-size array otherwise, vanilla call on buffer overflow.</summary>
@@ -28,15 +28,22 @@ namespace Iridium.Patches.Optimizer
             int count;
             try
             {
-                count = Physics2D.OverlapCircleNonAlloc(pos, radius, _overlapBuffer, layerMask);
+                // Unity returns exactly the buffer length when the result is truncated.
+                // Grow and retry instead of treating that value as a complete result.
+                while (true)
+                {
+                    count = Physics2D.OverlapCircleNonAlloc(pos, radius, _overlapBuffer, layerMask);
+                    if (count < _overlapBuffer.Length) break;
+                    if (_overlapBuffer.Length >= 1 << 20)
+                        return Physics2D.OverlapCircleAll(pos, radius, layerMask);
+                    Array.Resize(ref _overlapBuffer, _overlapBuffer.Length * 2);
+                }
             }
             catch (Exception)
             {
                 return Physics2D.OverlapCircleAll(pos, radius, layerMask);
             }
             if (count == 0) return _emptyColliders;
-            if (count > _overlapBuffer.Length)
-                return Physics2D.OverlapCircleAll(pos, radius, layerMask);
             var result = new Collider2D[count];
             Array.Copy(_overlapBuffer, result, count);
             return result;

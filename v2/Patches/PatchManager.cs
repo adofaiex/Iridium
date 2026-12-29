@@ -134,6 +134,7 @@ namespace Iridium.Patches
             _definitions.Add(new PatchDef(typeof(EventTweenOptimizationPatches.FfxMoveDecorationsPlusEventTweensPatch), eventTweenCond));
             _definitions.Add(new PatchDef(typeof(EventTweenOptimizationPatches.FfxRecolorFloorPlusEventTweensPatch), eventTweenCond));
             _definitions.Add(new PatchDef(typeof(EventTweenOptimizationPatches.FfxPlusBaseKillCacheInvalidationPatch), eventTweenCond));
+            _definitions.Add(new PatchDef(typeof(EventTweenOptimizationPatches.ResetSceneCacheInvalidationPatch), eventTweenCond));
 
             var jsonOptCond = () => Main.Settings.optimizer.customLevelReadOptimization;
             _definitions.Add(new PatchDef(typeof(JsonPatches.PatchLevelDataCLSLoadLevel), jsonOptCond));
@@ -380,6 +381,7 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
             _definitions.Add(new PatchDef(typeof(CustomEventsPatches.StripFakeEventsOnInspectorInitPatch), customEventsCond));
 
             _definitions.Add(new PatchDef(typeof(HitSoundPatch), () => Main.Settings.hitSound.enableHitSoundPitch));
+            _definitions.Add(new PatchDef(typeof(HitSoundPatch.NewSourcePitchPatch), () => Main.Settings.hitSound.enableHitSoundPitch));
 
             _definitions.Add(new PatchDef(typeof(JudgeTextPatches.HitTextMeshInitPatch), () => Main.Settings.judgeText.enableJudgeTextCustomization));
             _definitions.Add(new PatchDef(typeof(JudgeTextPatches.HitTextMeshShowPatch), () => Main.Settings.judgeText.enableJudgeTextCustomization && Main.Settings.judgeText.showAsOffset));

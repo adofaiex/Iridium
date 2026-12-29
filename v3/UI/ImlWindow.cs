@@ -136,10 +136,9 @@ namespace Iridium.UI
             // in the IML as btn1..btn3; unused entries are hidden via hasBtn{i}.
             const int MaxButtons = 3;
 
-            // Dialog sizing: keep a 16:9 (1280x720) aspect ratio scaled to the screen.
-            var screenW = Mathf.Max(Screen.width, 1f);
-            var dlgW = Mathf.Min(screenW * 0.35f, 720f);
-            var dlgH = dlgW * 720f / 1280f;
+            // Config.Size is expressed in screen pixels and controls the generated dialog.
+            var dlgW = Mathf.Max(_config.Size.x, 1f);
+            var dlgH = Mathf.Max(_config.Size.y, 1f);
 
             var data = new Dictionary<string, object>
             {

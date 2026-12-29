@@ -94,6 +94,10 @@ namespace Iridium.Patches
             {
                 var controller = scrController.instance;
                 var conductor = scrConductor.instance;
+                // Awake's per-floor beat subscription is required in editor/non-gameworld
+                // contexts, where PropagateOnBeat does not enumerate all floors.
+                if (conductor != null && conductor.onBeats != null && !conductor.onBeats.Contains(floor))
+                    conductor.onBeats.Add(floor);
                 var gc = RDConstants.data;
                 var vfx = scrVfx.instance;
                 var vfxPlus = scrVfxPlus.instance;

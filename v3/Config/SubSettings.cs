@@ -308,7 +308,9 @@ namespace Iridium.Config
                 string formatted;
                 if (match.Groups[1].Success)
                 {
-                    int decimals = int.Parse(match.Groups[1].Value);
+                    int decimals = int.TryParse(match.Groups[1].Value, out var parsed)
+                        ? Math.Min(Math.Max(parsed, 0), 15)
+                        : 15;
                     formatted = abs.ToString("F" + decimals);
                     isZero = Math.Round(abs, decimals) == 0;
                 }

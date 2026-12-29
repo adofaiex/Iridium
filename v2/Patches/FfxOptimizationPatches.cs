@@ -78,31 +78,11 @@ namespace Iridium.Patches
         {
             static bool Prefix(scrDecorationManager __instance)
             {
-                if (!Main.Settings.optimizer.enableOptimizer || !Main.Settings.optimizer.optimizeFfxDecorations)
-                    return true;
-
-                try
-                {
-                    // 遍历所有装饰物，只更新需要更新的
-                    var allDecorations = __instance.allDecorations;
-                    int count = allDecorations.Count;
-
-                    for (int i = 0; i < count; i++)
-                    {
-                        scrDecoration dec = allDecorations[i];
-                        if (ShouldUpdate(dec))
-                        {
-                            dec.UpdatePosition();
-                        }
-                    }
-
-                    return false; // 跳过原始方法
-                }
-                catch (Exception ex)
-                {
-                    Main.Logger?.Error($"[FfxOptimization] Error in OptimizeDecorationManagerLateUpdate: {ex}");
-                    return true; // 出错时回退到原始方法
-                }
+                // The pinned LateUpdate also owns hitbox, alpha-mask, tiling, editor
+                // sizing and camera work. Running only selected UpdatePosition calls
+                // is not behavior-preserving; keep vanilla until a complete replacement
+                // can mirror that entire lifecycle.
+                return true;
             }
         }
     }

@@ -1,6 +1,15 @@
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
+
+function git(args, allowFailure = false) {
+    try {
+        return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch (error) {
+        if (allowFailure) return '';
+        throw error;
+    }
+}
 
 /**
  * @param {string} [projectDir] - Project directory relative to repo root, e.g. "v2" or "v3".
@@ -64,17 +73,17 @@ function getLastReleaseTag(excludePrerelease = false) {
     try {
         if (excludePrerelease) {
             // 遍历所有可从 HEAD~1 到达的 tag，找到最近的一个正式版 tag（_final 后缀）
-            const tags = execSync('git tag --merged HEAD~1 --sort=-version:refname 2>/dev/null', { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+            const tags = git(['tag', '--merged', 'HEAD~1', '--sort=-version:refname'], true).trim().split('\n').filter(Boolean);
             for (const tag of tags) {
                 if (tag.endsWith('_final')) {
                     return tag;
                 }
             }
             // 没有正式版 tag 时降级到最近的一个 tag（任意类型）
-            const tag = execSync('git describe --tags --abbrev=0 HEAD~1 2>/dev/null || echo ""', { encoding: 'utf8' }).trim();
+            const tag = git(['describe', '--tags', '--abbrev=0', 'HEAD~1'], true).trim();
             return tag || null;
         } else {
-            const tag = execSync('git describe --tags --abbrev=0 HEAD~1 2>/dev/null || echo ""', { encoding: 'utf8' }).trim();
+            const tag = git(['describe', '--tags', '--abbrev=0', 'HEAD~1'], true).trim();
             return tag || null;
         }
     } catch (error) {
@@ -89,15 +98,15 @@ function getLastReleaseTag(excludePrerelease = false) {
 function getCommitLogSinceLastRelease(excludePrerelease = false) {
     try {
         const lastTag = getLastReleaseTag(excludePrerelease);
-        let logCommand;
-        
-        if (lastTag) {
-            logCommand = `git log ${lastTag}..HEAD --oneline`;
-        } else {
-            logCommand = 'git log --oneline';
-        }
-        
-        const log = execSync(logCommand, { encoding: 'utf8' }).trim();
+        // Resolve the selected tag as a commit before passing it to git log. Both calls
+        // bypass the shell, and the second receives only a full object ID as a revision.
+        const lastCommit = lastTag
+            ? git(['rev-parse', '--verify', '--quiet', '--end-of-options', lastTag + '^{commit}'], true).trim()
+            : '';
+        const logArgs = ['log'];
+        if (lastCommit) logArgs.push(lastCommit + '..HEAD');
+        logArgs.push('--oneline');
+        const log = git(logArgs).trim();
         if (!log) return [];
         
         const commits = log.split('\n').map(line => {
@@ -119,7 +128,9 @@ function getCommitLogSinceLastRelease(excludePrerelease = false) {
  */
 function getCommitLog(limit = 20) {
     try {
-        const log = execSync(`git log --oneline -${limit}`, { encoding: 'utf8' }).trim();
+        const parsedLimit = Number(limit);
+        const safeLimit = Number.isFinite(parsedLimit) ? Math.max(0, Math.trunc(parsedLimit)) : 20;
+        const log = git(['log', '--oneline', '-' + safeLimit]).trim();
         const commits = log.split('\n').map(line => {
             const [hash, ...rest] = line.split(' ');
             return {

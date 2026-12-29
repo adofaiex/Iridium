@@ -213,7 +213,7 @@ namespace Iridium.Patches.Editor
 
 		/// <summary>阻止 SelectFloor 的附带镜头跟随。不影响 GoToDecoration 等其他路径。</summary>
 		[HarmonyPatch(typeof(scnEditor), "SelectFloor")]
-		[IriPatch(Path = "editor/shortcuts", Pre = typeof(EditorShortcutSettings), Condition = "enableEditorShortcuts,cameraFollowOnFloorSelect")]
+		[IriPatch(Path = "editor/shortcuts", Pre = typeof(EditorShortcutSettings), Condition = "enableEditorShortcuts")]
 		public static class FloorSelectCameraJumpPatch
 		{
 			private static bool _reEntering;

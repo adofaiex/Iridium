@@ -994,6 +994,12 @@ namespace Iridium.Patches.Optimizer
 					{
 						var fx = effects[ei];
 						if (fx == null || !fx.enabled) continue;
+						// ApplyEventsToFloors has already called SetStartTime, which includes
+						// the event's angleOffset.  Use that per-effect value instead of
+						// flattening every effect to the floor entry time.
+						startTime = fx.startTime;
+						if (double.IsNaN(startTime) || double.IsInfinity(startTime))
+							startTime = floor.entryTime;
 
 						if (fx is ffxMoveFloorPlus mt)
 						{
@@ -2074,7 +2080,7 @@ namespace Iridium.Patches.Optimizer
 				Main.Logger?.Log($"[PlaybackEngine] driver frame={Time.frameCount} paused={controller.paused} gameworld={controller.gameworld} editing={ADOBase.isEditingLevel} levelEditor={ADOBase.isLevelEditor} seq={controller.currentSeqID}");
 			}
 
-			if (_hasCompiled && !controller.paused)
+			if (_hasCompiled)
 			{
 				var engine = PlaybackSessionManager.ActiveEngine;
 				var conductor = scrConductor.instance;
@@ -2122,7 +2128,7 @@ namespace Iridium.Patches.Optimizer
 				if (_floorRendererVisible != null)
 					RestoreAllFloorRenderers();
 			}
-			else if (_hasCompiled && !controller.paused && (_floorCullingActive || _floorDeferredDirty != null))
+			else if (_hasCompiled && (_floorCullingActive || _floorDeferredDirty != null))
 			{
 				long cullStart = Stopwatch.GetTimestamp();
 				UpdateFloorCullingAndDeferredSync(controller.currentSeqID);
@@ -2203,6 +2209,27 @@ namespace Iridium.Patches.Optimizer
 				PlaybackSessionManager.EndSession();
 				ReleaseHeldPatchesIfDisabled();
 			}
+		}
+
+		/// <summary>Restore virtualized objects before a loader-level disable removes our Harmony patches.</summary>
+		public static void PrepareForModDisable()
+		{
+			var manager = scrDecorationManager.instance;
+			if (manager != null && _virtualDecoStore.Count > 0)
+			{
+				_isHydrating = true;
+				try
+				{
+					for (int i = 0; i < _virtualDecoStore.Count; i++)
+						if (_virtualDecoStore.States[i].Hydrated == 0)
+							HydrateVirtualDecoration(manager, i);
+				}
+				finally
+				{
+					_isHydrating = false;
+				}
+			}
+			SessionEndPatch.Prefix();
 		}
 
 		// ── Editor compatibility for virtual decorations ──

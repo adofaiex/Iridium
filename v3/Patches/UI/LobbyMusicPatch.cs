@@ -17,18 +17,53 @@ namespace Iridium.Patches.UI
 		private static bool _loadingFast;
 		private static AudioClip? _defaultBgm;
 		private static AudioClip? _fastBgm;
+		private static AudioClip? _vanillaDefaultBgm;
+		private static AudioClip? _vanillaFastBgm;
+		private static float _vanillaDefaultVolume = 1f;
+		private static float _vanillaFastVolume;
+		private static bool _vanillaDefaultWasPlaying;
+		private static bool _vanillaFastWasPlaying;
+		private static bool _capturedVanilla;
 
 		[HarmonyPostfix]
 		public static void Postfix()
 		{
+			CaptureVanillaMusic();
 			ReloadFromSettings();
+		}
+
+		private static void CaptureVanillaMusic()
+		{
+			if (_capturedVanilla || scrConductor.instance is null) return;
+			_vanillaDefaultBgm = scrConductor.instance.song.clip;
+			_vanillaFastBgm = scrConductor.instance.song2.clip;
+			_vanillaDefaultVolume = scrConductor.instance.song.volume;
+			_vanillaFastVolume = scrConductor.instance.song2.volume;
+			_vanillaDefaultWasPlaying = scrConductor.instance.song.isPlaying;
+			_vanillaFastWasPlaying = scrConductor.instance.song2.isPlaying;
+			_capturedVanilla = true;
+		}
+
+		private static void RestoreVanillaMusic()
+		{
+			if (!_capturedVanilla || scrConductor.instance is null) return;
+			var defaultSong = scrConductor.instance.song;
+			var fastSong = scrConductor.instance.song2;
+			defaultSong.Stop();
+			fastSong.Stop();
+			defaultSong.clip = _vanillaDefaultBgm;
+			fastSong.clip = _vanillaFastBgm;
+			defaultSong.volume = _vanillaDefaultVolume;
+			fastSong.volume = _vanillaFastVolume;
+			if (_vanillaDefaultWasPlaying) defaultSong.Play();
+			if (_vanillaFastWasPlaying) fastSong.Play();
 		}
 
 		public static void ReloadFromSettings()
 		{
 			if (!Main.Settings.lobbyMusic.customMusic)
 			{
-				TryApplyLoadedClips();
+				RestoreVanillaMusic();
 				return;
 			}
 

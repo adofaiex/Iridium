@@ -279,6 +279,9 @@ namespace Iridium.Patches
 
             public static void Cancel()
             {
+                // The shared Stop button is also shown for FastChart loading. A
+                // cancellation with no active frame-spread operation must be a no-op.
+                if (!_isLoading) return;
                 _cancelled = true;
             }
 
@@ -498,6 +501,8 @@ namespace Iridium.Patches
                 _uiCompleted = false;
             }
 
+            internal static void CleanupAfterSceneDestroy() => CleanupState();
+
             private static void ShowLoadingText()
             {
                 var tp = scrUIController.instance?.transitionPanel;
@@ -545,6 +550,8 @@ namespace Iridium.Patches
             [HarmonyPostfix]
             public static void Postfix()
             {
+                FrameSpreadDecorationLoadingPatch.Cancel();
+                FrameSpreadDecorationLoadingPatch.CleanupAfterSceneDestroy();
                 if (!Main.Settings.optimizer.enableOptimizer) return;
 
                 _floorEventsCache?.Clear();

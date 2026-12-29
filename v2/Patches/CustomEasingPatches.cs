@@ -72,7 +72,7 @@ namespace Iridium.Patches
                             float startX = tform.position.x;
                             moveTweens[TweenType.PositionX] = null; // 占位：不存 DOTween tween
                             CustomEasingEngine.ToFrom(startX, x => tform.MoveX(x), posTarget.x, dur, ease,
-                                () => tform.MoveX(posTarget.x));
+                                () => tform.MoveX(posTarget.x), target, (int)TweenType.PositionX);
                         }
                     }
 
@@ -84,7 +84,7 @@ namespace Iridium.Patches
                             float startY = tform.position.y;
                             moveTweens[TweenType.PositionY] = null;
                             CustomEasingEngine.ToFrom(startY, y => tform.MoveY(y), posTarget.y, dur, ease,
-                                () => tform.MoveY(posTarget.y));
+                                () => tform.MoveY(posTarget.y), target, (int)TweenType.PositionY);
                         }
                     }
 
@@ -98,7 +98,7 @@ namespace Iridium.Patches
                             moveTweens[TweenType.Rotation] = null;
                             CustomEasingEngine.ToFrom(startRot,
                                 r => { target.tweenRot.z = r; tform.eulerAngles = target.tweenRot; },
-                                rotZ, dur, ease);
+                                rotZ, dur, ease, owner: target, channel: (int)TweenType.Rotation);
                         }
                     }
 
@@ -112,7 +112,7 @@ namespace Iridium.Patches
                             moveTweens[TweenType.ScaleX] = null;
                             CustomEasingEngine.ToFrom(sx,
                                 x => tform.localScale = new Vector3(x, tform.localScale.y, tform.localScale.z),
-                                targetScaleVec.x, dur, ease);
+                                targetScaleVec.x, dur, ease, owner: target, channel: (int)TweenType.ScaleX);
                         }
                     }
 
@@ -126,7 +126,7 @@ namespace Iridium.Patches
                             moveTweens[TweenType.ScaleY] = null;
                             CustomEasingEngine.ToFrom(sy,
                                 y => tform.localScale = new Vector3(tform.localScale.x, y, tform.localScale.z),
-                                targetScaleVec.y, dur, ease);
+                                targetScaleVec.y, dur, ease, owner: target, channel: (int)TweenType.ScaleY);
                         }
                     }
 
@@ -189,7 +189,8 @@ namespace Iridium.Patches
                     float startGlow = target.glowMultiplier;
                     target.moveTweens[TweenType.Glow] = null;
                     CustomEasingEngine.ToFrom(startGlow, x => target.glowMultiplier = x,
-                        __instance.glowMult, __instance.duration, __instance.ease);
+                        __instance.glowMult, __instance.duration, __instance.ease,
+                        owner: target, channel: (int)TweenType.Glow);
                 }
 
                 return false;
@@ -254,7 +255,7 @@ namespace Iridium.Patches
                                 float sx = dec.pivotPosVec.x;
                                 tweens[TweenType.PositionX] = null;
                                 CustomEasingEngine.ToFrom(sx, x => dec.SetPositionX(x, dec.pivotOffsetVec),
-                                    tx, dur, ease);
+                                    tx, dur, ease, owner: dec, channel: (int)TweenType.PositionX);
                             }
 
                             if (!float.IsNaN(__instance.targetPos.y))
@@ -264,7 +265,7 @@ namespace Iridium.Patches
                                 float sy = dec.pivotPosVec.y;
                                 tweens[TweenType.PositionY] = null;
                                 CustomEasingEngine.ToFrom(sy, y => dec.SetPositionY(y, dec.pivotOffsetVec),
-                                    ty, dur, ease);
+                                    ty, dur, ease, owner: dec, channel: (int)TweenType.PositionY);
                             }
                         }
 
@@ -277,7 +278,7 @@ namespace Iridium.Patches
                                 float sx = dec.parallaxOffset.x;
                                 tweens[TweenType.ParallaxOffsetX] = null;
                                 CustomEasingEngine.ToFrom(sx, x => dec.SetParallaxOffsetX(x),
-                                    __instance.targetParallaxOffset.x, dur, ease);
+                                    __instance.targetParallaxOffset.x, dur, ease, owner: dec, channel: (int)TweenType.ParallaxOffsetX);
                             }
 
                             if (!float.IsNaN(__instance.targetParallaxOffset.y))
@@ -286,7 +287,7 @@ namespace Iridium.Patches
                                 float sy = dec.parallaxOffset.y;
                                 tweens[TweenType.ParallaxOffsetY] = null;
                                 CustomEasingEngine.ToFrom(sy, y => dec.SetParallaxOffsetY(y),
-                                    __instance.targetParallaxOffset.y, dur, ease);
+                                    __instance.targetParallaxOffset.y, dur, ease, owner: dec, channel: (int)TweenType.ParallaxOffsetY);
                             }
                         }
 
@@ -299,7 +300,7 @@ namespace Iridium.Patches
                                 float sx = dec.pivotOffsetVec.x;
                                 tweens[TweenType.PivotX] = null;
                                 CustomEasingEngine.ToFrom(sx, x => dec.SetPivotX(x),
-                                    __instance.targetPivot.x, dur, ease);
+                                    __instance.targetPivot.x, dur, ease, owner: dec, channel: (int)TweenType.PivotX);
                             }
 
                             if (!float.IsNaN(__instance.targetPivot.y))
@@ -308,7 +309,7 @@ namespace Iridium.Patches
                                 float sy = dec.pivotOffsetVec.y;
                                 tweens[TweenType.PivotY] = null;
                                 CustomEasingEngine.ToFrom(sy, y => dec.SetPivotY(y),
-                                    __instance.targetPivot.y, dur, ease);
+                                    __instance.targetPivot.y, dur, ease, owner: dec, channel: (int)TweenType.PivotY);
                             }
                         }
 
@@ -319,7 +320,7 @@ namespace Iridium.Patches
                             float sr = dec.rotAngle;
                             tweens[TweenType.Rotation] = null;
                             CustomEasingEngine.ToFrom(sr, r => dec.SetRotation(r),
-                                __instance.targetRot, dur, ease);
+                                __instance.targetRot, dur, ease, owner: dec, channel: (int)TweenType.Rotation);
                         }
 
                     // Scale：逐轴 float tween，每个回调从 dec.scaleVec 读另一轴当前值，
@@ -333,7 +334,7 @@ namespace Iridium.Patches
                             tweens[TweenType.ScaleX] = null;
                             CustomEasingEngine.ToFrom(sx,
                                 x => dec.SetScale(new Vector2(x, dec.scaleVec.y)),
-                                endScale.x, dur, ease);
+                                endScale.x, dur, ease, owner: dec, channel: (int)TweenType.ScaleX);
                         }
 
                         if (!float.IsNaN(endScale.y))
@@ -343,7 +344,7 @@ namespace Iridium.Patches
                             tweens[TweenType.ScaleY] = null;
                             CustomEasingEngine.ToFrom(sy,
                                 y => dec.SetScale(new Vector2(dec.scaleVec.x, y)),
-                                endScale.y, dur, ease);
+                                endScale.y, dur, ease, owner: dec, channel: (int)TweenType.ScaleY);
                         }
                     }
                     }
@@ -357,7 +358,7 @@ namespace Iridium.Patches
                         CustomEasingEngine.ToColor(
                             () => dec.color, c => dec.SetColor(c),
                             __instance.targetColor, dur, ease,
-                            () => dec.SetColor(__instance.targetColor));
+                            () => dec.SetColor(__instance.targetColor), dec, (int)TweenType.Color);
                     }
 
                     // Opacity
@@ -368,7 +369,7 @@ namespace Iridium.Patches
                         tweens[TweenType.Opacity] = null;
                         CustomEasingEngine.ToFrom(so, a => dec.SetOpacity(a),
                             __instance.targetOpacity, dur, ease,
-                            () => dec.SetOpacity(__instance.targetOpacity));
+                            () => dec.SetOpacity(__instance.targetOpacity), dec, (int)TweenType.Opacity);
                     }
 
                     // Parallax：原版 DOTween.To 插的是整个 Vector2，x/y 各自独立
@@ -381,7 +382,7 @@ namespace Iridium.Patches
                         CustomEasingEngine.ToVector3(
                             () => new Vector3(sp.x, sp.y, 0),
                             v => dec.parallax.multiplier = new Vector2(v.x, v.y),
-                            new Vector3(tp.x, tp.y, 0), dur, ease);
+                            new Vector3(tp.x, tp.y, 0), dur, ease, owner: dec, channel: (int)TweenType.Parallax);
                     }
 
                     // 非动画属性直接设置

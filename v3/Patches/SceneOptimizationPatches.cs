@@ -25,7 +25,7 @@ namespace Iridium.Patches
 
 		#region scnGame Optimizations
 
-		/// <summary>只在相机参数变化时更新。</summary>
+		/// <summary>只在相机参数变化时缩放覆盖层；始终保留原版 scnGame.Update。</summary>
 		[IriPatch(Path = "optimizer/scene", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,optimizeScnGameUpdate")]
 		[HarmonyPatch(typeof(scnGame), "Update")]
 		public static class ScnGameUpdateOptimizationPatch
@@ -80,7 +80,7 @@ namespace Iridium.Patches
 				if (Mathf.Approximately(orthoSize, _lastOrthoSize) &&
 					Mathf.Approximately(aspect, _lastAspect))
 				{
-					return false;
+					return true;
 				}
 
 				_lastOrthoSize = orthoSize;
@@ -95,6 +95,8 @@ namespace Iridium.Patches
 				{
 					camInstance.flashPlusRendererBg.transform.ScaleXY(_cachedScreenSize.x, _cachedScreenSize.y);
 					camInstance.flashPlusRendererFg.transform.ScaleXY(_cachedScreenSize.x, _cachedScreenSize.y);
+					if (camInstance.flashEndscreen != null)
+						camInstance.flashEndscreen.transform.ScaleXY(_cachedScreenSize.x, _cachedScreenSize.y);
 				}
 
 				GameObject flash = _flashAccessor(__instance);
@@ -103,7 +105,7 @@ namespace Iridium.Patches
 					flash.transform.ScaleXY(_cachedScreenSize.x, _cachedScreenSize.y);
 				}
 
-				return false;
+				return true;
 			}
 		}
 
@@ -132,8 +134,6 @@ namespace Iridium.Patches
 						__result = _cachedResult;
 						return false;
 					}
-
-					_lastFrameUpdated = Time.frameCount;
 
 					_reusableColliderList.Clear();
 					_reusableGameObjectList.Clear();
@@ -172,20 +172,46 @@ namespace Iridium.Patches
 								_reusableColliderList.Add(floorMesh.polygonCollider);
 							}
 						}
+
+						if (floor.TryGetComponent<FloorSpriteRenderer>(out _))
+						{
+							var parent = floor.GenerateCollider();
+							parent.name = "Parent";
+							var collider = parent.GetComponent<Collider2D>();
+							if (collider != null) _reusableColliderList.Add(collider);
+							_reusableGameObjectList.Add(parent);
+						}
 					}
 
-					var hits = Physics2D.OverlapPointAll(mousePos);
-					var resultList = new List<GameObject>();
+					var foregroundMask = (LayerMask)AccessTools.Field(typeof(scnEditor), "foregroundMask").GetValue(__instance);
+					var floorLayerMask = (LayerMask)AccessTools.Field(typeof(scnEditor), "floorLayerMask").GetValue(__instance);
+					var first = Physics2D.RaycastAll(mousePos, Vector2.zero, 0f, foregroundMask);
+					var second = Physics2D.RaycastAll(mousePos, Vector2.zero, 0f, floorLayerMask);
+					var hits = new RaycastHit2D[first.Length + second.Length];
+					first.CopyTo(hits, 0);
+					second.CopyTo(hits, first.Length);
+					var resultList = new List<GameObject>(hits.Length);
 
 					foreach (var hit in hits)
 					{
 						if (hit != null && hit.gameObject != null)
-							resultList.Add(hit.gameObject);
+							resultList.Add(hit.collider != null && hit.collider.name == "Parent"
+								? hit.collider.transform.parent.gameObject : hit.gameObject);
 					}
-
+					resultList.Sort((x, y) =>
+					{
+						var xr = x.GetComponentInParent<Renderer>();
+						var yr = y.GetComponentInParent<Renderer>();
+						var xc = x.GetComponentInParent<Canvas>();
+						var yc = y.GetComponentInParent<Canvas>();
+						int xs = xr != null ? xr.sortingOrder : xc != null ? xc.sortingOrder : x.layer;
+						int ys = yr != null ? yr.sortingOrder : yc != null ? yc.sortingOrder : y.layer;
+						return ys.CompareTo(xs);
+					});
 					// Match original: null (not empty) on no hit so the caller can deselect
 					__result = resultList.Count > 0 ? resultList.ToArray() : null!;
 					_cachedResult = __result;
+					_lastFrameUpdated = Time.frameCount;
 
 					return false;
 				}
@@ -193,6 +219,13 @@ namespace Iridium.Patches
 				{
 					Main.Logger?.Error($"[SceneOptimization] ObjectsAtMouse failed: {e}");
 					return true;
+				}
+				finally
+				{
+					foreach (var collider in _reusableColliderList)
+						if (collider != null) collider.enabled = false;
+					foreach (var parent in _reusableGameObjectList)
+						if (parent != null) UnityEngine.Object.DestroyImmediate(parent);
 				}
 			}
 		}

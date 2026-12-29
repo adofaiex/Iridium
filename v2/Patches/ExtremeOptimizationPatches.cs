@@ -170,7 +170,8 @@ namespace Iridium.Patches
 					!Main.Settings.optimizer.optimizeMoveTrack)
 					return true;
 
-				try
+                bool dispatched = false;
+                try
 				{
 					__instance.AdjustDurationForHardbake();
 
@@ -199,6 +200,7 @@ namespace Iridium.Patches
 					if (isExtremeCase)
 					{
 						// 极端情况：分帧处理
+                        dispatched = true;
 						ProcessExtremeMoveFloor(__instance, floors, startIdx, endIdx, step, count,
 							posOffset, rotZ, scaleTarget);
 						return false;
@@ -212,7 +214,9 @@ namespace Iridium.Patches
 				catch (Exception e)
 				{
 					Main.Logger?.Error($"[ExtremeOpt] MoveFloor failed: {e}");
-					return true;
+                    // Once any custom tween may have been created, do not run the
+                    // original effect as well.
+                    return !dispatched;
 				}
 			}
 
@@ -222,7 +226,7 @@ namespace Iridium.Patches
 			{
 				// 计算每帧处理多少个floor
 				int totalFloors = (endIdx - startIdx) / step + 1;
-				int floorsPerFrame = Mathf.Min(MAX_TWEENS_PER_FRAME, totalFloors / 10); // 分散到10帧左右
+				int floorsPerFrame = Math.Max(1, Mathf.Min(MAX_TWEENS_PER_FRAME, totalFloors / 10)); // 分散到10帧左右
 
 				int processed = 0;
 				float startDelay = 0f;
@@ -281,7 +285,8 @@ namespace Iridium.Patches
 					!Main.Settings.optimizer.optimizeMoveDecorations)
 					return true;
 
-				try
+                bool dispatched = false;
+                try
 				{
 					__instance.AdjustDurationForHardbake();
 
@@ -306,6 +311,7 @@ namespace Iridium.Patches
 					if (isExtremeCase)
 					{
 						// 极端情况：分帧处理
+                        dispatched = true;
 						ProcessExtremeMoveDecor(__instance);
 						return false;
 					}
@@ -318,7 +324,7 @@ namespace Iridium.Patches
 				catch (Exception e)
 				{
 					Main.Logger?.Error($"[ExtremeOpt] MoveDecor failed: {e}");
-					return true;
+                    return !dispatched;
 				}
 			}
 
@@ -348,7 +354,7 @@ namespace Iridium.Patches
 						}
 			
 						int totalDecors = allDecors.Count;
-						int decorsPerFrame = Mathf.Min(MAX_TWEENS_PER_FRAME, totalDecors / 10);
+						int decorsPerFrame = Math.Max(1, Mathf.Min(MAX_TWEENS_PER_FRAME, totalDecors / 10));
 			
 						int processed = 0;
 			

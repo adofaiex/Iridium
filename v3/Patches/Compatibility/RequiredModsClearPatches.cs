@@ -21,9 +21,8 @@ namespace Iridium.Patches.Compatibility
 
 		private static object ClearRequiredMods(Dictionary<string, object> settings)
 		{
-			if (settings == null || !settings.TryGetValue("requiredMods", out var raw)) return null;
-
 			CurrentRequiredMods.Clear();
+			if (settings == null || !settings.TryGetValue("requiredMods", out var raw)) return null;
 			if (raw is object[] arr)
 			{
 				foreach (var item in arr)

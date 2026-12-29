@@ -40,11 +40,42 @@ namespace Iridium.Modules.AsyncInputOptimize
         }
         internal static void Destroy()
         {
+            RemovePlayerLoopPatch();
             if (m_instane == null) return;
             GameObject obj = m_instane.gameObject;
             Object.Destroy(m_instane);
             m_instane = null;
             Object.Destroy(obj);
+        }
+
+        private static void RemovePlayerLoopPatch()
+        {
+            if (!m_awakedLoopPatch) return;
+            var loop = PlayerLoop.GetCurrentPlayerLoop();
+            RemoveFromLoop(ref loop);
+            PlayerLoop.SetPlayerLoop(loop);
+            m_awakedLoopPatch = false;
+        }
+
+        private static bool RemoveFromLoop(ref PlayerLoopSystem loop)
+        {
+            bool removed = false;
+            if (loop.subSystemList == null) return false;
+            var children = loop.subSystemList;
+            var kept = new System.Collections.Generic.List<PlayerLoopSystem>(children.Length);
+            foreach (var child in children)
+            {
+                if (child.type == typeof(SafeDSPTime))
+                {
+                    removed = true;
+                    continue;
+                }
+                var copy = child;
+                if (RemoveFromLoop(ref copy)) removed = true;
+                kept.Add(copy);
+            }
+            if (removed) loop.subSystemList = kept.ToArray();
+            return removed;
         }
 
         private AudioSource? m_source;

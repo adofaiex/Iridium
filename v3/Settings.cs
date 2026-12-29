@@ -1061,7 +1061,10 @@ namespace Iridium
                 bool value = obj is bool b ? b : false;
                 optimizer.dotweenDefaultRecyclable = value;
                 DOTweenOptimizationPatches.ApplyRuntimeSettings();
-                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(TweenSafetyPatches));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(TweenSafetyPatches.ClearPausedTweensOnReset));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(TweenSafetyPatches.SafeDecorationOnDestroy));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(TweenSafetyPatches.SafeFfxPlusBaseKill));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(TweenSafetyPatches.SafeFfxPlusBaseScrubToTime));
                 Save();
             });
 
@@ -1564,7 +1567,8 @@ namespace Iridium
             {
                 bool value = obj is bool b ? b : false;
                 compatibility.fixCoopPauseLock = value;
-                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(CoopPauseLockFix));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(CoopPauseLockFixControllerPatch));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(CoopPauseLockFixPlayerPatch));
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(CoopPauseHandleLockFix));
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(CoopPlayerHitFix));
                 Save();
@@ -1662,6 +1666,7 @@ namespace Iridium
             {
                 bool value = obj is bool b ? b : false;
                 editorShortcuts.cameraFollowOnFloorSelect = value;
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(EditorShortcutPatches.FloorSelectCameraJumpPatch));
                 Save();
             });
         }

@@ -1173,6 +1173,7 @@ namespace Iridium
                 {
                     hitSound.enableHitSoundPitch = v;
                     AsyncPatchManager.UpdatePatchByTypeAsync(typeof(HitSoundPatch));
+                    AsyncPatchManager.UpdatePatchByTypeAsync(typeof(HitSoundPatch.NewSourcePitchPatch));
                 }, "EnableHitSoundPitch")
             };
             elements.Add(VBox(ContainerStyle.Background, null, WithWidthMax(hitSoundContent.ToArray())));

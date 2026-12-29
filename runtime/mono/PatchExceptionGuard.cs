@@ -26,38 +26,51 @@ namespace Iridium.Runtime
         /// <summary>Set by the mod to route guard warnings (non-fatal) to its logger.</summary>
         public static Action<string>? WarnLogger;
 
-        private static readonly HashSet<MethodBase> _guarded = new();
+        private static readonly Dictionary<MethodBase, HashSet<string>> _guarded = new();
         private static bool _attachFailureLogged;
         private static readonly MethodInfo? _finalizerMethod =
             AccessTools.Method(typeof(PatchExceptionGuard), nameof(Finalizer));
 
-        internal static void Attach(Harmony harmony, MethodBase? original)
+        internal static void Attach(Harmony harmony, MethodBase? original, string patchId)
         {
             if (harmony == null || original == null || _finalizerMethod == null) return;
 
             lock (_guarded)
             {
-                if (!_guarded.Add(original)) return;
-            }
-
-            try
-            {
-                harmony.Patch(original, finalizer: new HarmonyMethod(_finalizerMethod));
-            }
-            catch (Exception error)
-            {
-                // Best-effort guard: some methods are already detoured in a way that
-                // rejects an extra finalizer. Warn once instead of flooding the log.
-                bool firstFailure;
-                lock (_guarded)
+                if (_guarded.TryGetValue(original, out var patchIds))
                 {
-                    _guarded.Remove(original);
-                    firstFailure = !_attachFailureLogged;
-                    _attachFailureLogged = true;
+                    patchIds.Add(patchId);
+                    return;
                 }
 
-                if (firstFailure)
-                    Warn($"[PatchGuard] finalizer attach skipped for some patched methods: {error.Message}");
+                try
+                {
+                    harmony.Patch(original, finalizer: new HarmonyMethod(_finalizerMethod));
+                    _guarded[original] = new HashSet<string> { patchId };
+                }
+                catch (Exception error)
+                {
+                    // Best-effort guard: some methods reject an extra finalizer.
+                    bool firstFailure = !_attachFailureLogged;
+                    _attachFailureLogged = true;
+                    if (firstFailure)
+                        Warn($"[PatchGuard] finalizer attach skipped for some patched methods: {error.Message}");
+                }
+            }
+        }
+
+        internal static void Detach(Harmony harmony, MethodBase? original, string patchId)
+        {
+            if (harmony == null || original == null || _finalizerMethod == null) return;
+
+            lock (_guarded)
+            {
+                if (!_guarded.TryGetValue(original, out var patchIds)) return;
+                patchIds.Remove(patchId);
+                if (patchIds.Count > 0) return;
+
+                _guarded.Remove(original);
+                harmony.Unpatch(original, _finalizerMethod);
             }
         }
 
