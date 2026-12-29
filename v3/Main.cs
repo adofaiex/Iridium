@@ -282,8 +282,14 @@ namespace Iridium
                 Patches.Optimizer.StaticDecorationBatcher.SetEnabled(false);
                 Modules.AsyncInputOptimize.Main.Disable();
                 Iridium.Patches.AsyncPatchManager.Stop();
-                Iridium.Patches.Optimizer.CustomPlaybackEnginePatch.PrepareForModDisable();
+                bool resetEditor = scnEditor.instance != null && scnEditor.instance.playMode;
+                Iridium.Patches.Compatibility.RequiredModsClearPatches.RestoreAllRequiredMods();
+                Iridium.Patches.UI.LobbyMusicPatch.PrepareForModDisable();
+                Iridium.Patches.Optimizer.CustomPlaybackEnginePatch.PrepareForModDisable(!resetEditor);
                 Iridium.Patches.PatchManager.UnpatchAll();
+                // Fast editor play owns future virtual events without vanilla components.
+                // Return through the original reset after unpatching so every event is rebuilt.
+                if (resetEditor) scnEditor.instance.SwitchToEditMode();
             }
         }
     }

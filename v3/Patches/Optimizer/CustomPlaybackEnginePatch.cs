@@ -35,6 +35,7 @@ namespace Iridium.Patches.Optimizer
 
 		private static readonly HashSet<ffxMoveFloorPlus> _compiledFloorEffects = new();
 		private static readonly HashSet<ffxMoveDecorationsPlus> _compiledDecoEffects = new();
+		private static TimelineSegment[] _handoffSegments = Array.Empty<TimelineSegment>();
 		private static readonly HashSet<string> _vanillaRequiredTags = new(StringComparer.Ordinal);
 		private static readonly HashSet<string> _virtualHandledTags = new(StringComparer.Ordinal);
 		private static readonly HashSet<string> _spriteVerifiedThisLoad = new(StringComparer.Ordinal);
@@ -776,6 +777,7 @@ namespace Iridium.Patches.Optimizer
 
 		private static void CompileFromCurrentScene(scnGame? game)
 		{
+			_handoffSegments = Array.Empty<TimelineSegment>();
 			_compiledFloorEffects.Clear();
 			_compiledDecoEffects.Clear();
 			_virtualHandledTags.Clear();
@@ -978,9 +980,9 @@ namespace Iridium.Patches.Optimizer
 				}
 
 				var segs = new List<TimelineSegment>(Math.Min(16384, floorCount * 2 + decoCount + vDecoCount));
-				double pitch = scrConductor.instance != null && scrConductor.instance.song != null
-					? Math.Max(0.1, scrConductor.instance.song.pitch)
-					: 1.0;
+				// Vanilla effect durations are real seconds; timeline entry/start times
+				// and Tick use song seconds, whose clock advances at this pitch.
+				double pitch = GetSongClockRate();
 
 				for (int fi = 0; fi < floorCount; fi++)
 				{
@@ -1022,7 +1024,7 @@ namespace Iridium.Patches.Optimizer
 							}
 							if (hasUnsupported) continue;
 
-							float dur = (float)Math.Max(0.0, mt.duration);
+							float dur = (float)Math.Max(0.0, mt.duration * pitch);
 							double endTime = startTime + dur;
 							int easeId = (int)mt.ease;
 
@@ -1081,7 +1083,7 @@ namespace Iridium.Patches.Optimizer
 						}
 						else if (fx is ffxMoveDecorationsPlus md && decManager != null && !md.imageFilenameUsed && CanCompileDecoEffect(md))
 						{
-							float dur = (float)Math.Max(0.0, md.duration);
+							float dur = (float)Math.Max(0.0, md.duration * pitch);
 							double endTime = startTime + dur;
 							int easeId = (int)md.ease;
 							bool isRelative = md.movementType == DecPlacementType.LastPosition;
@@ -1309,7 +1311,7 @@ namespace Iridium.Patches.Optimizer
 						if (tf != null && tf.freeroamArea != null)
 							return false;
 					}
-					float dur = (float)Math.Max(0.0, mt.duration);
+					float dur = (float)Math.Max(0.0, mt.duration * pitch);
 					double endTime = startTime + dur;
 					int easeId = (int)mt.ease;
 					Vector2 targetScale = !float.IsNaN(mt.targetScale)
@@ -1369,7 +1371,7 @@ namespace Iridium.Patches.Optimizer
 					hasRealTargets = false;
 					if (decManager == null || !CanCompileDecoEffect(md))
 						return false;
-					float dur = (float)Math.Max(0.0, md.duration);
+					float dur = (float)Math.Max(0.0, md.duration * pitch);
 					double endTime = startTime + dur;
 					int easeId = (int)md.ease;
 					bool isRelative = md.movementType == DecPlacementType.LastPosition;
@@ -1666,7 +1668,8 @@ namespace Iridium.Patches.Optimizer
 						else if (PlaybackEntitySpace.IsVanillaDecoration(se)) diagVanillaSegs++;
 						else if (PlaybackEntitySpace.IsFloor(se)) diagFloorSegs++;
 					}
-					var eng = PlaybackSessionManager.InstallTimeline(PlaybackSessionManager.ToArray(segs), managedEaseEval: ManagedEase);
+					_handoffSegments = PlaybackSessionManager.ToArray(segs);
+					var eng = PlaybackSessionManager.InstallTimeline(_handoffSegments, managedEaseEval: ManagedEase);
 					_hasCompiled = true;
 					Main.Logger?.Log($"[PlaybackEngine] Compiled floors={floorCount} (pages={virtualFloors.PageCount}, culling={_floorCullingActive}), floorFx={_compiledFloorEffects.Count}, decoFx={_compiledDecoEffects.Count}, vanillaDecos={decoCount}, virtualDecos={vDecoCount}, segs={segs.Count} (floor={diagFloorSegs}, vanilla={diagVanillaSegs}, virtual={diagVirtualSegs}), cap={eng.OutEntityIds.Length}, backend={(eng.UsingNative ? "rust" : "managed")}");
 				}
@@ -2182,6 +2185,7 @@ namespace Iridium.Patches.Optimizer
 			public static void Prefix()
 			{
 				RestoreAllFloorRenderers();
+				_handoffSegments = Array.Empty<TimelineSegment>();
 				_compiledFloorEffects.Clear();
 				_compiledDecoEffects.Clear();
 				_vanillaRequiredTags.Clear();
@@ -2212,8 +2216,20 @@ namespace Iridium.Patches.Optimizer
 		}
 
 		/// <summary>Restore virtualized objects before a loader-level disable removes our Harmony patches.</summary>
-		public static void PrepareForModDisable()
+		public static void PrepareForModDisable(bool transferActiveTweens = true)
 		{
+			double now = scrConductor.instance != null ? scrConductor.instance.songposition_minusi : 0.0;
+			if (_hasCompiled && PlaybackSessionManager.ActiveEngine is { } engine)
+			{
+				int dirty = engine.Scrub(now);
+				if (dirty > 0) ApplyDeltas(engine, dirty);
+			}
+			// Completed channels can still be deferred outside the gameplay window.
+			// Flush them before the session state is discarded on loader-level disable.
+			if (_floors != null && _floorSoA != null && _floorDeferredDirty != null)
+				for (int i = 0; i < _floors.Count && i < _floorSoA.Count; i++)
+					if (_floorDeferredDirty[i] && _floors[i] != null)
+						FlushSingleFloor(_floors[i], ref _floorSoA.States[i]);
 			var manager = scrDecorationManager.instance;
 			if (manager != null && _virtualDecoStore.Count > 0)
 			{
@@ -2229,7 +2245,130 @@ namespace Iridium.Patches.Optimizer
 					_isHydrating = false;
 				}
 			}
+			RestoreAllFloorRenderers();
+			if (transferActiveTweens) TransferActiveChannels(now);
 			SessionEndPatch.Prefix();
+		}
+
+		private static void TransferActiveChannels(double now)
+		{
+			// Finished/instant events also supersede any earlier animation on their channel.
+			var latest = new Dictionary<ulong, TimelineSegment>();
+			foreach (var segment in _handoffSegments)
+			{
+				if (segment.StartTime > now) continue;
+				ulong key = ((ulong)segment.EntityId << 8) | segment.Channel;
+				if (!latest.TryGetValue(key, out var old) || segment.StartTime >= old.StartTime)
+					latest[key] = segment;
+			}
+
+			// The conductor clock advances by song.pitch per real second. Segment
+			// durations already use that clock; convert only the remaining interval.
+			float clockRate = GetSongClockRate();
+			var groups = new Dictionary<Dictionary<TweenType, Tween>, Dictionary<TweenType, Sequence>>();
+			foreach (var segment in latest.Values)
+			{
+				if (segment.EndTime <= now || segment.OrigDuration <= 0f) continue;
+				if (!TryGetHandoffChannel(segment.EntityId, segment.Channel, out var owner, out var kind, out var setter)) continue;
+				if (!groups.TryGetValue(owner, out var channels))
+					groups[owner] = channels = new Dictionary<TweenType, Sequence>();
+				if (!channels.TryGetValue(kind, out var sequence))
+				{
+					// Future vanilla events and checkpoint/reset code cancel these dictionaries.
+					if (owner.TryGetValue(kind, out var previous)) previous?.Kill(false);
+					channels[kind] = sequence = DOTween.Sequence();
+					owner[kind] = sequence;
+				}
+				float elapsed = (float)(now - segment.StartTime);
+				float endElapsed = (float)(segment.EndTime - segment.StartTime);
+				var captured = segment;
+				sequence.Join(DOTween.To(() => elapsed, value =>
+				{
+					elapsed = value;
+					float eased = ManagedEase(captured.EaseId, value, captured.OrigDuration);
+					setter(value >= endElapsed ? captured.EndVal
+						: captured.StartVal + (captured.EndVal - captured.StartVal) * eased);
+				}, endElapsed, (float)((segment.EndTime - now) / clockRate)).SetEase(Ease.Linear));
+			}
+			if (ADOBase.controller != null && ADOBase.controller.paused)
+				foreach (var channels in groups.Values)
+					foreach (var sequence in channels.Values)
+					{
+						sequence.Pause();
+						if (scrVfxPlus.instance != null) scrVfxPlus.instance.pausedTweens.Add(sequence);
+					}
+		}
+
+		private static bool TryGetHandoffChannel(uint entity, byte channel,
+			out Dictionary<TweenType, Tween> owner, out TweenType kind, out Action<float> setter)
+		{
+			owner = null!;
+			setter = null!;
+			kind = channel switch
+			{
+				TimelineChannel.PosX => TweenType.PositionX,
+				TimelineChannel.PosY => TweenType.PositionY,
+				TimelineChannel.PivotX => TweenType.PivotX,
+				TimelineChannel.PivotY => TweenType.PivotY,
+				TimelineChannel.RotZ => TweenType.Rotation,
+				TimelineChannel.ScaleX => TweenType.ScaleX,
+				TimelineChannel.ScaleY => TweenType.ScaleY,
+				TimelineChannel.Opacity => TweenType.Opacity,
+				TimelineChannel.ColorR or TimelineChannel.ColorG or TimelineChannel.ColorB or TimelineChannel.ColorA => TweenType.Color,
+				_ => (TweenType)(-1)
+			};
+			if ((int)kind < 0) return false;
+			if (PlaybackEntitySpace.IsFloor(entity))
+			{
+				int index = (int)entity;
+				if (_floors == null || index < 0 || index >= _floors.Count || _floors[index] == null) return false;
+				var floor = _floors[index];
+				owner = floor.moveTweens;
+				setter = value =>
+				{
+					if (floor == null) return;
+					var tr = floor.transform;
+					switch (channel)
+					{
+						case TimelineChannel.PosX: var p = tr.position; p.x = value; tr.position = p; break;
+						case TimelineChannel.PosY: var q = tr.position; q.y = value; tr.position = q; break;
+						case TimelineChannel.RotZ: var r = floor.tweenRot; r.z = value; floor.tweenRot = r; tr.eulerAngles = r; break;
+						case TimelineChannel.ScaleX: var s = tr.localScale; s.x = value; tr.localScale = s; break;
+						case TimelineChannel.ScaleY: var t = tr.localScale; t.y = value; tr.localScale = t; break;
+						case TimelineChannel.Opacity: floor.SetOpacity(value); break;
+					}
+				};
+				return true;
+			}
+			if (!_decoPool.TryGet(entity, out var deco) || deco == null) return false;
+			owner = deco.eventTweens;
+			setter = value =>
+			{
+				if (deco == null) return;
+				switch (channel)
+				{
+					case TimelineChannel.PosX: deco.SetPositionX(value, deco.pivotOffsetVec); break;
+					case TimelineChannel.PosY: deco.SetPositionY(value, deco.pivotOffsetVec); break;
+					case TimelineChannel.PivotX: var p = deco.pivotOffsetVec; p.x = value; deco.SetPosition(deco.pivotPosVec, p); break;
+					case TimelineChannel.PivotY: var q = deco.pivotOffsetVec; q.y = value; deco.SetPosition(deco.pivotPosVec, q); break;
+					case TimelineChannel.RotZ: deco.SetRotation(value); break;
+					case TimelineChannel.ScaleX: deco.SetScale(new Vector2(value, deco.scaleVec.y)); break;
+					case TimelineChannel.ScaleY: deco.SetScale(new Vector2(deco.scaleVec.x, value)); break;
+					case TimelineChannel.Opacity: deco.SetOpacity(value); break;
+					case TimelineChannel.ColorR: var r = deco.color; r.r = value; deco.SetColor(r); break;
+					case TimelineChannel.ColorG: var g = deco.color; g.g = value; deco.SetColor(g); break;
+					case TimelineChannel.ColorB: var b = deco.color; b.b = value; deco.SetColor(b); break;
+					case TimelineChannel.ColorA: var a = deco.color; a.a = value; deco.SetColor(a); break;
+				}
+			};
+			return true;
+		}
+
+		private static float GetSongClockRate()
+		{
+			var conductor = scrConductor.instance;
+			float pitch = conductor != null && conductor.song != null ? conductor.song.pitch : 1f;
+			return pitch > 0f && !float.IsInfinity(pitch) ? pitch : 1f;
 		}
 
 		// ── Editor compatibility for virtual decorations ──
