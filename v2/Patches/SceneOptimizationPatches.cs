@@ -132,8 +132,6 @@ namespace Iridium.Patches
                 {
                     camInstance.flashPlusRendererBg.transform.ScaleXY(_cachedScreenSize.x, _cachedScreenSize.y);
                     camInstance.flashPlusRendererFg.transform.ScaleXY(_cachedScreenSize.x, _cachedScreenSize.y);
-                    if (camInstance.flashEndscreen != null)
-                        camInstance.flashEndscreen.transform.ScaleXY(_cachedScreenSize.x, _cachedScreenSize.y);
                 }
 
                 GameObject flash = _flashAccessor(__instance);

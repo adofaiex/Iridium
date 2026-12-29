@@ -194,9 +194,11 @@ namespace Iridium.Patches
 
 					foreach (var hit in hits)
 					{
-						if (hit != null && hit.gameObject != null)
-							resultList.Add(hit.collider != null && hit.collider.name == "Parent"
-								? hit.collider.transform.parent.gameObject : hit.gameObject);
+						var collider = hit.collider;
+						if (collider == null) continue;
+						var parent = collider.transform.parent;
+						resultList.Add(collider.name == "Parent" && parent != null
+							? parent.gameObject : collider.gameObject);
 					}
 					resultList.Sort((x, y) =>
 					{
