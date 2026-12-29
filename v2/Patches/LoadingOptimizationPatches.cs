@@ -173,6 +173,7 @@ namespace Iridium.Patches
             private static bool _isLoading = false;
             private static readonly List<GraphicRaycaster> _disabledRaycasters = new();
             private static bool _cancelled = false;
+            private static bool _allowCompletionReset;
             private static scnGame? _pendingGame;
             private static bool _playWasBlocked;
             private static bool _uiCompleted;
@@ -453,7 +454,20 @@ namespace Iridium.Patches
                 }
 
                 if (instance != null && instance.decManager != null)
-                    instance.decManager.ResetDecorations();
+                {
+                    // The completion pass intentionally runs while the loader
+                    // state is still active; let this one internal rebuild
+                    // through the guard before releasing the loading state.
+                    _allowCompletionReset = true;
+                    try
+                    {
+                        instance.decManager.ResetDecorations();
+                    }
+                    finally
+                    {
+                        _allowCompletionReset = false;
+                    }
+                }
 
                 var gameToPlay = (_pendingGame != null && _playWasBlocked) ? _pendingGame : null;
                 CleanupState();
@@ -466,7 +480,7 @@ namespace Iridium.Patches
                 [HarmonyPrefix]
                 public static bool Prefix()
                 {
-                    if (_isLoading) return false;
+                    if (_isLoading && !_allowCompletionReset) return false;
                     return true;
                 }
             }
