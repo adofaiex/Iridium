@@ -74,6 +74,7 @@ namespace Iridium.Patches
                             CustomEasingEngine.ToFrom(startX, x => tform.MoveX(x), posTarget.x, dur, ease,
                                 () => tform.MoveX(posTarget.x), target, (int)TweenType.PositionX);
                         }
+                        else CustomEasingEngine.KillForTarget(target, (int)TweenType.PositionX);
                     }
 
                     if (__instance.positionUsed && !float.IsNaN(posTarget.y))
@@ -86,6 +87,7 @@ namespace Iridium.Patches
                             CustomEasingEngine.ToFrom(startY, y => tform.MoveY(y), posTarget.y, dur, ease,
                                 () => tform.MoveY(posTarget.y), target, (int)TweenType.PositionY);
                         }
+                        else CustomEasingEngine.KillForTarget(target, (int)TweenType.PositionY);
                     }
 
                     // 每帧同步 tweenRot → transform（同原始 DOTween OnUpdate）
@@ -100,6 +102,7 @@ namespace Iridium.Patches
                                 r => { target.tweenRot.z = r; tform.eulerAngles = target.tweenRot; },
                                 rotZ, dur, ease, owner: target, channel: (int)TweenType.Rotation);
                         }
+                        else CustomEasingEngine.KillForTarget(target, (int)TweenType.Rotation);
                     }
 
                     // 只改 X 轴，Y/Z 从 localScale 实时读取（同原始 AxisConstraint.X）
@@ -114,6 +117,7 @@ namespace Iridium.Patches
                                 x => tform.localScale = new Vector3(x, tform.localScale.y, tform.localScale.z),
                                 targetScaleVec.x, dur, ease, owner: target, channel: (int)TweenType.ScaleX);
                         }
+                        else CustomEasingEngine.KillForTarget(target, (int)TweenType.ScaleX);
                     }
 
                     // 只改 Y 轴
@@ -128,6 +132,7 @@ namespace Iridium.Patches
                                 y => tform.localScale = new Vector3(tform.localScale.x, y, tform.localScale.z),
                                 targetScaleVec.y, dur, ease, owner: target, channel: (int)TweenType.ScaleY);
                         }
+                        else CustomEasingEngine.KillForTarget(target, (int)TweenType.ScaleY);
                     }
 
                     if (__instance.opacityUsed)

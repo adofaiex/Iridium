@@ -176,6 +176,8 @@ namespace Iridium.Patches
             private static bool _allowCompletionReset;
             private static scnGame? _pendingGame;
             private static bool _playWasBlocked;
+            private static int _pendingPlaySeqID;
+            private static bool _pendingPlayIsRestart;
             private static bool _uiCompleted;
             private static GameObject? _loadingTextObj;
             private static Text? _loadingText;
@@ -263,19 +265,19 @@ namespace Iridium.Patches
 
             private static void RestoreUIInput()
             {
-                try
+                foreach (var raycaster in _disabledRaycasters)
                 {
-                    foreach (var raycaster in _disabledRaycasters)
+                    try
                     {
                         if (raycaster != null)
                             raycaster.enabled = true;
                     }
-                    _disabledRaycasters.Clear();
+                    catch (Exception ex)
+                    {
+                        Main.Logger?.Error($"[LoadingOptimization] Failed to restore UI input: {ex}");
+                    }
                 }
-                catch (Exception ex)
-                {
-                    Main.Logger?.Error($"[LoadingOptimization] Failed to restore UI input: {ex}");
-                }
+                _disabledRaycasters.Clear();
             }
 
             public static void Cancel()
@@ -288,190 +290,196 @@ namespace Iridium.Patches
 
             private static System.Collections.IEnumerator FrameSpreadLoadCoroutine(scnGame instance)
             {
-                int maxPerFrame = Main.Settings.optimizer.decorationsPerFrame;
-                if (maxPerFrame < 1) maxPerFrame = 50;
-
-                if (instance == null || instance.decManager == null)
+                scnGame? gameToPlay = null;
+                int playSeqID = 0;
+                bool playIsRestart = false;
+                try
                 {
-                    CleanupState();
-                    yield break;
-                }
+                    int maxPerFrame = Main.Settings.optimizer.decorationsPerFrame;
+                    if (maxPerFrame < 1) maxPerFrame = 50;
 
-                instance.decManager.ClearDecorations();
-
-                int processed = 0;
-                int total = _pendingDecorations.Count;
-
-                UI.VRAMNotificationUI.ShowPersistent(Localization.Get("LoadingDecorationsProgress", 0, total));
-                UpdateLoadingText(0, total);
-                Main.Logger?.Log($"[LoadingOptimization] Starting frame-spread loading: {total} decorations");
-
-                while (_pendingDecorations.Count > 0 && !_cancelled)
-                {
                     if (instance == null || instance.decManager == null)
                     {
-                        Main.Logger?.Log($"[LoadingOptimization] scnGame destroyed during loading, aborting");
-                        CleanupState();
                         yield break;
                     }
 
-                    float frameStart = Time.realtimeSinceStartup;
-                    int batchLimit = Mathf.Min(maxPerFrame, _pendingDecorations.Count);
-                    for (int i = 0; i < batchLimit && _pendingDecorations.Count > 0; i++)
+                    instance.decManager.ClearDecorations();
+
+                    int processed = 0;
+                    int total = _pendingDecorations.Count;
+
+                    UI.VRAMNotificationUI.ShowPersistent(Localization.Get("LoadingDecorationsProgress", 0, total));
+                    UpdateLoadingText(0, total);
+                    Main.Logger?.Log($"[LoadingOptimization] Starting frame-spread loading: {total} decorations");
+
+                    while (_pendingDecorations.Count > 0 && !_cancelled)
                     {
-                        var ev = _pendingDecorations.Dequeue();
-                        try
+                        if (instance == null || instance.decManager == null)
                         {
-                            bool spritesLoaded = false;
-                            instance.decManager.CreateDecoration(ev, out spritesLoaded, -1);
+                            Main.Logger?.Log($"[LoadingOptimization] scnGame destroyed during loading, aborting");
+                            yield break;
                         }
-                        catch (System.Exception ex)
-                        {
-                            Main.Logger?.Error($"[LoadingOptimization] Failed to create decoration: {ex}");
-                        }
-                        processed++;
 
-                        // 超过帧时间预算则提前退出本帧
-                        if (Time.realtimeSinceStartup - frameStart > TIME_BUDGET_PER_FRAME)
-                            break;
-                    }
-
-                    if (_pendingDecorations.Count > 0 && !_cancelled)
-                    {
-                        UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingDecorationsProgress", processed, total));
-                        yield return null;
-                    }
-                }
-
-                if (_cancelled)
-                {
-                    Main.Logger?.Log($"[LoadingOptimization] Loading cancelled by user");
-                    CleanupState();
-                    yield break;
-                }
-
-                // MoveDecoration image preloading — collect unique paths first, then load with
-                // a per-frame time budget instead of one yield per event.
-                var moveDecImages = new List<(string name, string path)>();
-                var seenMoveDecImages = new HashSet<string>(StringComparer.Ordinal);
-                string levelDir = System.IO.Path.GetDirectoryName(instance.levelPath) ?? string.Empty;
-                foreach (var evt in instance.events)
-                {
-                    if (evt.eventType != LevelEventType.MoveDecorations) continue;
-                    try
-                    {
-                        object obj2;
-                        if (evt.data.TryGetValue("decorationImage", out obj2))
-                        {
-                            string? text3 = obj2 as string;
-                            if (!string.IsNullOrEmpty(text3) && seenMoveDecImages.Add(text3!))
-                            {
-                                string filePath2 = System.IO.Path.Combine(levelDir, text3!);
-                                moveDecImages.Add((text3!, filePath2));
-                            }
-                        }
-                    }
-                    catch { }
-                }
-
-                if (_cancelled)
-                {
-                    Main.Logger?.Log($"[LoadingOptimization] Loading cancelled by user");
-                    CleanupState();
-                    yield break;
-                }
-
-                int loadedImages = 0;
-                if (moveDecImages.Count > 0)
-                {
-                    // Image preloads are not decorations: keep the decoration counter untouched.
-                    UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingMoveDecImagesProgress", 0, moveDecImages.Count));
-                    UpdateLoadingText(0, moveDecImages.Count, "LoadingMoveDecImagesProgress");
-
-                    while (loadedImages < moveDecImages.Count && !_cancelled)
-                    {
                         float frameStart = Time.realtimeSinceStartup;
-                        do
+                        int batchLimit = Mathf.Min(maxPerFrame, _pendingDecorations.Count);
+                        for (int i = 0; i < batchLimit && _pendingDecorations.Count > 0; i++)
                         {
-                            if (_cancelled) break;
-                            var (name, path) = moveDecImages[loadedImages];
+                            var ev = _pendingDecorations.Dequeue();
                             try
                             {
-                                LoadResult status;
-                                instance.imgHolder.AddSprite(name, path, out status);
-                                if (ADOBase.editor != null)
-                                    ADOBase.editor.UpdateImageLoadResult(name, status);
+                                bool spritesLoaded = false;
+                                instance.decManager.CreateDecoration(ev, out spritesLoaded, -1);
                             }
                             catch (System.Exception ex)
                             {
-                                Main.Logger?.Error($"[LoadingOptimization] Failed to load MoveDecoration image: {ex}");
+                                Main.Logger?.Error($"[LoadingOptimization] Failed to create decoration: {ex}");
                             }
-                            loadedImages++;
+                            processed++;
+
+                            // 超过帧时间预算则提前退出本帧
+                            if (Time.realtimeSinceStartup - frameStart > TIME_BUDGET_PER_FRAME)
+                                break;
                         }
-                        while (loadedImages < moveDecImages.Count && Time.realtimeSinceStartup - frameStart <= TIME_BUDGET_PER_FRAME);
 
-                        if (_cancelled) break;
-
-                        UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingMoveDecImagesProgress", loadedImages, moveDecImages.Count));
-                        UpdateLoadingText(loadedImages, moveDecImages.Count, "LoadingMoveDecImagesProgress");
-                        yield return null;
+                        if (_pendingDecorations.Count > 0 && !_cancelled)
+                        {
+                            UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingDecorationsProgress", processed, total));
+                            yield return null;
+                        }
                     }
 
-                    Main.Logger?.Log($"[LoadingOptimization] Preloaded {loadedImages}/{moveDecImages.Count} unique MoveDecoration images");
-                }
-
-                if (_cancelled)
-                {
-                    Main.Logger?.Log($"[LoadingOptimization] Loading cancelled by user");
-                    UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingDecorationsProgress", processed, total));
-                    UI.VRAMNotificationUI.Complete();
-                    _uiCompleted = true;
-                    CleanupState();
-                    yield break;
-                }
-
-                Main.Logger?.Log($"[LoadingOptimization] Finished loading {processed}/{total} decorations and {loadedImages}/{moveDecImages.Count} unique images across multiple frames");
-
-                if (!Main.Settings.optimizer.dontShowSavedMemory)
-                {
-                    if (OptimizerPatches.savedVRAM_MB > 0.1f)
+                    if (_cancelled)
                     {
-                        UI.VRAMNotificationUI.UpdateProgress(Localization.Get("SavedMemoryMsg", OptimizerPatches.savedVRAM_MB.ToString("F2")));
-                        Main.Logger?.Log(Localization.Get("SavedMemoryLog", OptimizerPatches.savedVRAM_MB.ToString("F2")));
+                        Main.Logger?.Log($"[LoadingOptimization] Loading cancelled by user");
+                        yield break;
+                    }
+
+                    // MoveDecoration image preloading — collect unique paths first, then load with
+                    // a per-frame time budget instead of one yield per event.
+                    var moveDecImages = new List<(string name, string path)>();
+                    var seenMoveDecImages = new HashSet<string>(StringComparer.Ordinal);
+                    string levelDir = System.IO.Path.GetDirectoryName(instance.levelPath) ?? string.Empty;
+                    foreach (var evt in instance.events)
+                    {
+                        if (evt.eventType != LevelEventType.MoveDecorations) continue;
+                        try
+                        {
+                            object obj2;
+                            if (evt.data.TryGetValue("decorationImage", out obj2))
+                            {
+                                string? text3 = obj2 as string;
+                                if (!string.IsNullOrEmpty(text3) && seenMoveDecImages.Add(text3!))
+                                {
+                                    string filePath2 = System.IO.Path.Combine(levelDir, text3!);
+                                    moveDecImages.Add((text3!, filePath2));
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+
+                    if (_cancelled)
+                    {
+                        Main.Logger?.Log($"[LoadingOptimization] Loading cancelled by user");
+                        yield break;
+                    }
+
+                    int loadedImages = 0;
+                    if (moveDecImages.Count > 0)
+                    {
+                        // Image preloads are not decorations: keep the decoration counter untouched.
+                        UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingMoveDecImagesProgress", 0, moveDecImages.Count));
+                        UpdateLoadingText(0, moveDecImages.Count, "LoadingMoveDecImagesProgress");
+
+                        while (loadedImages < moveDecImages.Count && !_cancelled)
+                        {
+                            float frameStart = Time.realtimeSinceStartup;
+                            do
+                            {
+                                if (_cancelled) break;
+                                var (name, path) = moveDecImages[loadedImages];
+                                try
+                                {
+                                    LoadResult status;
+                                    instance.imgHolder.AddSprite(name, path, out status);
+                                    if (ADOBase.editor != null)
+                                        ADOBase.editor.UpdateImageLoadResult(name, status);
+                                }
+                                catch (System.Exception ex)
+                                {
+                                    Main.Logger?.Error($"[LoadingOptimization] Failed to load MoveDecoration image: {ex}");
+                                }
+                                loadedImages++;
+                            }
+                            while (loadedImages < moveDecImages.Count && Time.realtimeSinceStartup - frameStart <= TIME_BUDGET_PER_FRAME);
+
+                            if (_cancelled) break;
+
+                            UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingMoveDecImagesProgress", loadedImages, moveDecImages.Count));
+                            UpdateLoadingText(loadedImages, moveDecImages.Count, "LoadingMoveDecImagesProgress");
+                            yield return null;
+                        }
+
+                        Main.Logger?.Log($"[LoadingOptimization] Preloaded {loadedImages}/{moveDecImages.Count} unique MoveDecoration images");
+                    }
+
+                    if (_cancelled)
+                    {
+                        Main.Logger?.Log($"[LoadingOptimization] Loading cancelled by user");
+                        UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingDecorationsProgress", processed, total));
+                        UI.VRAMNotificationUI.Complete();
+                        _uiCompleted = true;
+                        yield break;
+                    }
+
+                    Main.Logger?.Log($"[LoadingOptimization] Finished loading {processed}/{total} decorations and {loadedImages}/{moveDecImages.Count} unique images across multiple frames");
+
+                    if (!Main.Settings.optimizer.dontShowSavedMemory)
+                    {
+                        if (OptimizerPatches.savedVRAM_MB > 0.1f)
+                        {
+                            UI.VRAMNotificationUI.UpdateProgress(Localization.Get("SavedMemoryMsg", OptimizerPatches.savedVRAM_MB.ToString("F2")));
+                            Main.Logger?.Log(Localization.Get("SavedMemoryLog", OptimizerPatches.savedVRAM_MB.ToString("F2")));
+                        }
+                        else
+                        {
+                            UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingDecorationsProgress", processed, total));
+                        }
+                        UI.VRAMNotificationUI.Complete();
+                        _uiCompleted = true;
+                        OptimizerPatches.VRAMNotificationPatch.isFinished = true;
                     }
                     else
                     {
-                        UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingDecorationsProgress", processed, total));
+                        UI.VRAMNotificationUI.Complete();
+                        _uiCompleted = true;
                     }
-                    UI.VRAMNotificationUI.Complete();
-                    _uiCompleted = true;
-                    OptimizerPatches.VRAMNotificationPatch.isFinished = true;
-                }
-                else
-                {
-                    UI.VRAMNotificationUI.Complete();
-                    _uiCompleted = true;
-                }
 
-                if (instance != null && instance.decManager != null)
-                {
-                    // The completion pass intentionally runs while the loader
-                    // state is still active; let this one internal rebuild
-                    // through the guard before releasing the loading state.
-                    _allowCompletionReset = true;
-                    try
+                    if (instance != null && instance.decManager != null)
                     {
-                        instance.decManager.ResetDecorations();
+                        // The completion pass intentionally runs while the loader
+                        // state is still active; let this one internal rebuild
+                        // through the guard before releasing the loading state.
+                        _allowCompletionReset = true;
+                        try
+                        {
+                            instance.decManager.ResetDecorations();
+                        }
+                        finally
+                        {
+                            _allowCompletionReset = false;
+                        }
                     }
-                    finally
-                    {
-                        _allowCompletionReset = false;
-                    }
-                }
 
-                var gameToPlay = (_pendingGame != null && _playWasBlocked) ? _pendingGame : null;
-                CleanupState();
-                gameToPlay?.Play();
+                    gameToPlay = (_pendingGame != null && _playWasBlocked) ? _pendingGame : null;
+                    playSeqID = _pendingPlaySeqID;
+                    playIsRestart = _pendingPlayIsRestart;
+                }
+                finally
+                {
+                    CleanupState();
+                }
+                gameToPlay?.Play(playSeqID, playIsRestart);
             }
 
             [HarmonyPatch(typeof(scrDecorationManager), "ResetDecorations")]
@@ -490,11 +498,13 @@ namespace Iridium.Patches
             public static class Play_Patch
             {
                 [HarmonyPrefix]
-                public static bool Prefix()
+                public static bool Prefix(int __0, bool __1)
                 {
                     if (_isLoading)
                     {
                         _playWasBlocked = true;
+                        _pendingPlaySeqID = __0;
+                        _pendingPlayIsRestart = __1;
                         return false;
                     }
                     return true;
@@ -503,16 +513,36 @@ namespace Iridium.Patches
 
             private static void CleanupState()
             {
+                bool completeNotification = !_uiCompleted;
                 _isLoading = false;
                 _cancelled = false;
+                _allowCompletionReset = false;
                 _pendingGame = null;
                 _playWasBlocked = false;
-                _pendingDecorations.Clear();
-                HideLoadingText();
-                RestoreUIInput();
-                if (!_uiCompleted)
-                    UI.VRAMNotificationUI.Complete();
+                _pendingPlaySeqID = 0;
+                _pendingPlayIsRestart = false;
                 _uiCompleted = false;
+                _pendingDecorations.Clear();
+                RestoreUIInput();
+                try
+                {
+                    HideLoadingText();
+                }
+                catch (Exception ex)
+                {
+                    Main.Logger?.Error($"[LoadingOptimization] Failed to remove loading text: {ex}");
+                }
+                if (completeNotification)
+                {
+                    try
+                    {
+                        UI.VRAMNotificationUI.Complete();
+                    }
+                    catch (Exception ex)
+                    {
+                        Main.Logger?.Error($"[LoadingOptimization] Failed to complete loading notification: {ex}");
+                    }
+                }
             }
 
             internal static void CleanupAfterSceneDestroy() => CleanupState();
@@ -545,12 +575,11 @@ namespace Iridium.Patches
 
             private static void HideLoadingText()
             {
-                if (_loadingTextObj != null)
-                {
-                    UnityEngine.Object.Destroy(_loadingTextObj);
-                    _loadingTextObj = null;
-                    _loadingText = null;
-                }
+                var loadingTextObj = _loadingTextObj;
+                _loadingTextObj = null;
+                _loadingText = null;
+                if (loadingTextObj != null)
+                    UnityEngine.Object.Destroy(loadingTextObj);
             }
         }
 

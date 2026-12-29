@@ -378,7 +378,7 @@ namespace Iridium.Core
             _pendingAdd.Clear();
         }
 
-        private static void KillForTarget(object owner, int channel)
+        internal static void KillForTarget(object owner, int channel)
         {
             KillIn(_activeTweens, owner, channel);
             KillIn(_pendingAdd, owner, channel);
