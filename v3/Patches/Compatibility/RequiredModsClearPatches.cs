@@ -19,6 +19,17 @@ namespace Iridium.Patches.Compatibility
 		private static readonly Dictionary<LevelData, object> OriginalRequiredMods = new();
 		private static readonly List<string> CurrentRequiredMods = new();
 
+		public static void RestoreAllRequiredMods()
+		{
+			foreach (var pair in new List<KeyValuePair<LevelData, object>>(OriginalRequiredMods))
+			{
+				if (pair.Key?.levelSettings != null && pair.Value != null)
+					pair.Key.levelSettings["requiredMods"] = pair.Value;
+			}
+			OriginalRequiredMods.Clear();
+			CurrentRequiredMods.Clear();
+		}
+
 		private static object ClearRequiredMods(Dictionary<string, object> settings)
 		{
 			CurrentRequiredMods.Clear();

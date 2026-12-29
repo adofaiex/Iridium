@@ -1398,7 +1398,7 @@ namespace Iridium
                 bool value = obj is bool b ? b : false;
                 lobbyMusic.enableLobbyMusicPatch = value;
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(LobbyMusicPatch));
-                if (value) LobbyMusicPatch.ReloadFromSettings();
+                LobbyMusicPatch.ReloadFromSettings();
                 Save();
             });
 
@@ -1594,6 +1594,8 @@ namespace Iridium
             Target.RegisterHandler("OnIgnoreRequiredModsToggled", (obj) =>
             {
                 bool value = obj is bool b ? b : false;
+                if (!value)
+                    RequiredModsClearPatches.RestoreAllRequiredMods();
                 compatibility.ignoreRequiredMods = value;
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(RequiredModsClearPatches.LevelDataClearPatch));
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(RequiredModsClearPatches.LevelDataCLSClearPatch));

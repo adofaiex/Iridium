@@ -141,7 +141,7 @@ namespace Iridium.Patches
 		#region MoveTrack Extreme Optimization
 
 		/// <summary>
-		/// 极端优化版的MoveFloor - 检测到大量事件时分帧处理
+		/// 极端优化版的MoveFloor - 检测到大量事件时批量处理
 		/// </summary>
 		[HarmonyPatch(typeof(ffxMoveFloorPlus), nameof(ffxMoveFloorPlus.StartEffect))]
 		public static class ExtremeMoveFloorPatch
@@ -181,7 +181,7 @@ namespace Iridium.Patches
 
 					if (isExtremeCase)
 					{
-						// 极端情况：分帧处理
+						// 同次调用内处理，避免重试后残留请求
                         dispatched = true;
 						ProcessExtremeMoveFloor(__instance, floors, startIdx, endIdx, step, count,
 							posOffset, rotZ, scaleTarget);
@@ -245,7 +245,7 @@ namespace Iridium.Patches
 		#region MoveDecoration Extreme Optimization
 
 		/// <summary>
-		/// 极端优化版的MoveDecoration - 检测到大量事件时分帧处理
+		/// 极端优化版的MoveDecoration - 检测到大量事件时批量处理
 		/// </summary>
 		[HarmonyPatch(typeof(ffxMoveDecorationsPlus), nameof(ffxMoveDecorationsPlus.StartEffect))]
 		public static class ExtremeMoveDecorPatch
@@ -281,7 +281,7 @@ namespace Iridium.Patches
 
 					if (isExtremeCase)
 					{
-						// 极端情况：分帧处理
+						// 同次调用内处理，避免重试后残留请求
                         dispatched = true;
 						ProcessExtremeMoveDecor(__instance);
 						return false;
