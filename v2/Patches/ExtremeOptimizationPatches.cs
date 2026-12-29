@@ -30,6 +30,7 @@ namespace Iridium.Patches
 		{
 			private static readonly Queue<TweenRequest> _pendingTweens = new Queue<TweenRequest>();
 			private static int _tweensCreatedThisFrame = 0;
+			private static int _lastProcessFrame = -1;
 			private static bool _isProcessing = false;
 
 			public static void Enqueue(TweenRequest request)
@@ -44,27 +45,22 @@ namespace Iridium.Patches
 			public static void StartProcessing()
 			{
 				if (_isProcessing) return;
+				if (_lastProcessFrame != Time.frameCount)
+				{
+					_lastProcessFrame = Time.frameCount;
+					_tweensCreatedThisFrame = 0;
+				}
+				if (_tweensCreatedThisFrame >= MAX_TWEENS_PER_FRAME) return;
 				_isProcessing = true;
-				ProcessBatch();
-			}
-
-			private static void ProcessBatch()
-			{
-				_tweensCreatedThisFrame = 0;
-
-				while (_pendingTweens.Count > 0 && _tweensCreatedThisFrame < MAX_TWEENS_PER_FRAME)
+				try
 				{
-					var request = _pendingTweens.Dequeue();
-					request.Execute();
-					_tweensCreatedThisFrame++;
+					while (_pendingTweens.Count > 0 && _tweensCreatedThisFrame < MAX_TWEENS_PER_FRAME)
+					{
+						_pendingTweens.Dequeue().Execute();
+						_tweensCreatedThisFrame++;
+					}
 				}
-
-				if (_pendingTweens.Count > 0)
-				{
-					// 还有未处理的Tween，下一帧继续
-					Main.Logger?.Log($"[ExtremeOpt] Deferred {_pendingTweens.Count} tweens to next frame");
-				}
-				else
+				finally
 				{
 					_isProcessing = false;
 				}
@@ -75,6 +71,7 @@ namespace Iridium.Patches
 				_pendingTweens.Clear();
 				_isProcessing = false;
 				_tweensCreatedThisFrame = 0;
+				_lastProcessFrame = -1;
 			}
 
 			public static int PendingCount => _pendingTweens.Count;
@@ -97,6 +94,7 @@ namespace Iridium.Patches
 			private readonly float _targetScaleX;
 			private readonly float _targetScaleY;
 			private readonly float _duration;
+			private readonly float _startDelay;
 			private readonly Ease _ease;
 			private readonly bool _positionUsed;
 			private readonly bool _rotationUsed;
@@ -104,7 +102,7 @@ namespace Iridium.Patches
 
 			public MoveFloorRequest(Transform transform, float targetX, float targetY, float targetRotZ,
 				float targetScaleX, float targetScaleY, float duration, Ease ease,
-				bool positionUsed, bool rotationUsed, bool scaleUsed)
+				bool positionUsed, bool rotationUsed, bool scaleUsed, float startDelay)
 			{
 				_transform = transform;
 				_targetX = targetX;
@@ -113,6 +111,7 @@ namespace Iridium.Patches
 				_targetScaleX = targetScaleX;
 				_targetScaleY = targetScaleY;
 				_duration = duration;
+				_startDelay = startDelay;
 				_ease = ease;
 				_positionUsed = positionUsed;
 				_rotationUsed = rotationUsed;
@@ -127,24 +126,24 @@ namespace Iridium.Patches
 					{
 						if (!Mathf.Approximately(_transform.position.x, _targetX))
 							DOTween.To(() => _transform.position.x, x => _transform.position = new Vector3(x, _transform.position.y, _transform.position.z),
-								_targetX, _duration).SetEase(_ease);
+								_targetX, _duration).SetDelay(_startDelay).SetEase(_ease);
 						if (!Mathf.Approximately(_transform.position.y, _targetY))
 							DOTween.To(() => _transform.position.y, y => _transform.position = new Vector3(_transform.position.x, y, _transform.position.z),
-								_targetY, _duration).SetEase(_ease);
+								_targetY, _duration).SetDelay(_startDelay).SetEase(_ease);
 					}
 
 					if (_rotationUsed)
 					{
 						if (!Mathf.Approximately(_transform.eulerAngles.z, _targetRotZ))
-							_transform.DORotate(new Vector3(0, 0, _targetRotZ), _duration).SetEase(_ease);
+							_transform.DORotate(new Vector3(0, 0, _targetRotZ), _duration).SetDelay(_startDelay).SetEase(_ease);
 					}
 
 					if (_scaleUsed)
 					{
 						if (!Mathf.Approximately(_transform.localScale.x, _targetScaleX))
-							_transform.DOScaleX(_targetScaleX, _duration).SetEase(_ease);
+							_transform.DOScaleX(_targetScaleX, _duration).SetDelay(_startDelay).SetEase(_ease);
 						if (!Mathf.Approximately(_transform.localScale.y, _targetScaleY))
-							_transform.DOScaleY(_targetScaleY, _duration).SetEase(_ease);
+							_transform.DOScaleY(_targetScaleY, _duration).SetDelay(_startDelay).SetEase(_ease);
 					}
 				}
 				catch (Exception e)
@@ -252,7 +251,8 @@ namespace Iridium.Patches
 						instance.ease,
 						instance.positionUsed,
 						instance.rotationUsed,
-						instance.scaleUsed
+						instance.scaleUsed,
+						startDelay
 					);
 
 					// 分帧处理：延迟启动Tween
@@ -370,7 +370,8 @@ namespace Iridium.Patches
 							if (processed % decorsPerFrame == 0)
 							{
 								// 让下一帧继续处理
-								System.Threading.Tasks.Task.Delay(1).Wait();
+								// The shared queue spreads requests across Update calls without
+								// blocking Unity's main thread.
 							}
 						}
 			
