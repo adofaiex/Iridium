@@ -62,9 +62,8 @@ namespace Iridium.Patches
 
         private static float GetFinalPitch()
         {
-            float targetPitch = ADOBase.conductor?.song?.pitch ?? 1f;
-            float playbackSpeed = ADOBase.editor?.playbackSpeed ?? 1f;
-            return targetPitch * playbackSpeed;
+            // The game already includes editor playback speed / speed trials in song.pitch.
+            return ADOBase.conductor?.song?.pitch ?? 1f;
         }
 
         // AudioManager._Play resets every pooled source to pitch 1 immediately before

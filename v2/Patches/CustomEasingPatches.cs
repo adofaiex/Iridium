@@ -20,7 +20,7 @@ namespace Iridium.Patches
         public static class MoveFloorPatch
         {
             [HarmonyPrefix]
-            public static bool Prefix(ffxMoveFloorPlus __instance, scrPlanet planet)
+            public static bool Prefix(ffxMoveFloorPlus __instance)
             {
                 if (!Main.Settings.optimizer.enableCustomEasingEngine)
                     return true; // 未启用，走原逻辑
@@ -155,7 +155,7 @@ namespace Iridium.Patches
         public static class RecolorFloorPatch
         {
             [HarmonyPrefix]
-            public static bool Prefix(ffxRecolorFloorPlus __instance, scrPlanet planet)
+            public static bool Prefix(ffxRecolorFloorPlus __instance)
             {
                 if (!Main.Settings.optimizer.enableCustomEasingEngine)
                     return true;
@@ -208,7 +208,7 @@ namespace Iridium.Patches
         public static class MoveDecorationPatch
         {
             [HarmonyPrefix]
-            public static bool Prefix(ffxMoveDecorationsPlus __instance, scrPlanet planet)
+            public static bool Prefix(ffxMoveDecorationsPlus __instance)
             {
                 if (!Main.Settings.optimizer.enableCustomEasingEngine)
                     return true;
