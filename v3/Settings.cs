@@ -90,10 +90,6 @@ namespace Iridium
 
         public bool IsUmmPageVisible => Time.frameCount - _ummPageLastFrame <= 1;
 
-
-        private string? _defaultLobbyMusicPathCache;
-        private string? _fastLobbyMusicPathCache;
-
         private string _currentTab = "general";
         public string currentTab => _currentTab;
 
@@ -1437,13 +1433,13 @@ namespace Iridium
             {
                 if (obj is string s)
                 {
-                    _defaultLobbyMusicPathCache = s;
+                    lobbyMusic.defaultMusicPath = s;
                 }
             });
 
             Target.RegisterHandler("OnApplyDefaultMusic", () =>
             {
-                lobbyMusic.defaultMusicPath = (_defaultLobbyMusicPathCache ?? string.Empty).Trim();
+                lobbyMusic.defaultMusicPath = (lobbyMusic.defaultMusicPath ?? string.Empty).Trim();
                 LobbyMusicPatch.StartLoad(true, lobbyMusic.defaultMusicPath);
                 Save();
             });
@@ -1452,13 +1448,13 @@ namespace Iridium
             {
                 if (obj is string s)
                 {
-                    _fastLobbyMusicPathCache = s;
+                    lobbyMusic.fastMusicPath = s;
                 }
             });
 
             Target.RegisterHandler("OnApplyFastMusic", () =>
             {
-                lobbyMusic.fastMusicPath = (_fastLobbyMusicPathCache ?? string.Empty).Trim();
+                lobbyMusic.fastMusicPath = (lobbyMusic.fastMusicPath ?? string.Empty).Trim();
                 LobbyMusicPatch.StartLoad(false, lobbyMusic.fastMusicPath);
                 Save();
             });
@@ -1598,6 +1594,7 @@ namespace Iridium
                     RequiredModsClearPatches.RestoreAllRequiredMods();
                 compatibility.ignoreRequiredMods = value;
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(RequiredModsClearPatches.LevelDataClearPatch));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(RequiredModsClearPatches.LevelDataCopyPatch));
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(RequiredModsClearPatches.LevelDataCLSClearPatch));
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(RequiredModsClearPatches.EncodeRestorePatch));
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(RequiredModsClearPatches.LevelLoadNotifyPatch));
@@ -1661,6 +1658,7 @@ namespace Iridium
                 bool value = obj is bool b ? b : false;
                 editorShortcuts.enableEditorShortcuts = value;
                 AsyncPatchManager.UpdatePatchByTypeAsync(typeof(EditorShortcutPatches.EditorShortcutUpdatePatch));
+                AsyncPatchManager.UpdatePatchByTypeAsync(typeof(EditorShortcutPatches.FloorSelectCameraJumpPatch));
                 Save();
             });
 
@@ -1952,8 +1950,6 @@ namespace Iridium
             try
             {
             ApplyPendingCaret();
-            _defaultLobbyMusicPathCache ??= lobbyMusic.defaultMusicPath;
-            _fastLobbyMusicPathCache ??= lobbyMusic.fastMusicPath;
 
             // While recording a shortcut the tree must stay untouched: a rebuild would
             // destroy the very button the user just clicked and drop keyboard focus, so the

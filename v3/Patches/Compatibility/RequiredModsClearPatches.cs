@@ -1,6 +1,7 @@
 using Iridium.Config;
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using ADOFAI;
 
@@ -11,26 +12,56 @@ namespace Iridium.Patches.Compatibility
 	///
 	/// Instead of patching the dependency check, the chart's settings.requiredMods is
 	/// emptied to [] right before the game decodes the level, so every reader sees an
-	/// empty list. The original is kept per LevelData instance and restored on encode,
-	/// so requiredMods survives a save.
+	/// empty list. The original follows LevelData copies and is restored only while
+	/// encoding, so saves and editor undo history retain requiredMods.
 	/// </summary>
 	public static class RequiredModsClearPatches
 	{
-		private static readonly Dictionary<LevelData, object> OriginalRequiredMods = new();
+		private static ConditionalWeakTable<LevelData, object> OriginalRequiredMods = new();
+		private static readonly List<WeakReference<LevelData>> TrackedLevels = new();
 		private static readonly List<string> CurrentRequiredMods = new();
+
+		private static void RememberRequiredMods(LevelData level, object raw)
+		{
+			if (OriginalRequiredMods.TryGetValue(level, out _))
+				OriginalRequiredMods.Remove(level);
+			else
+			{
+				TrackedLevels.Add(new WeakReference<LevelData>(level));
+				if (TrackedLevels.Count % 256 == 0)
+					TrackedLevels.RemoveAll(reference => !reference.TryGetTarget(out _));
+			}
+			OriginalRequiredMods.Add(level, raw);
+		}
+
+		private static object CopyRequiredMods(object raw)
+		{
+			if (raw is object[] array) return array.Clone();
+			if (raw is List<object> objects) return new List<object>(objects);
+			if (raw is List<string> strings) return new List<string>(strings);
+			return raw;
+		}
+
+		private static void ForgetRequiredMods(LevelData level)
+		{
+			OriginalRequiredMods.Remove(level);
+			TrackedLevels.RemoveAll(reference => !reference.TryGetTarget(out var target) || ReferenceEquals(target, level));
+		}
 
 		public static void RestoreAllRequiredMods()
 		{
-			foreach (var pair in new List<KeyValuePair<LevelData, object>>(OriginalRequiredMods))
+			foreach (var reference in TrackedLevels)
 			{
-				if (pair.Key?.levelSettings != null && pair.Value != null)
-					pair.Key.levelSettings["requiredMods"] = pair.Value;
+				if (reference.TryGetTarget(out var level) && level.levelSettings != null &&
+					OriginalRequiredMods.TryGetValue(level, out var raw))
+					level.levelSettings["requiredMods"] = raw;
 			}
-			OriginalRequiredMods.Clear();
+			OriginalRequiredMods = new ConditionalWeakTable<LevelData, object>();
+			TrackedLevels.Clear();
 			CurrentRequiredMods.Clear();
 		}
 
-		private static object ClearRequiredMods(Dictionary<string, object> settings)
+		private static object? ClearRequiredMods(Dictionary<string, object> settings)
 		{
 			CurrentRequiredMods.Clear();
 			if (settings == null || !settings.TryGetValue("requiredMods", out var raw)) return null;
@@ -59,7 +90,27 @@ namespace Iridium.Patches.Compatibility
 			{
 				if (!Main.Settings.compatibility.ignoreRequiredMods) return;
 				if (dict != null && dict.TryGetValue("settings", out var s) && s is Dictionary<string, object> settings)
-					OriginalRequiredMods[__instance] = ClearRequiredMods(settings);
+				{
+					var raw = ClearRequiredMods(settings);
+					if (raw != null) RememberRequiredMods(__instance, raw);
+					else ForgetRequiredMods(__instance);
+				}
+				else ForgetRequiredMods(__instance);
+			}
+		}
+
+		/// <summary>保留编辑器快照中的依赖原值，包括多次复制与撤销/重做。</summary>
+		[HarmonyPatch(typeof(LevelData), nameof(LevelData.Copy))]
+		[IriPatch(Path = "compatibility/requiredMods", Pre = typeof(CompatibilitySettings), Condition = "ignoreRequiredMods")]
+		public static class LevelDataCopyPatch
+		{
+			[HarmonyPostfix]
+			public static void Postfix(LevelData __instance, LevelData __result)
+			{
+				if (!Main.Settings.compatibility.ignoreRequiredMods || __result?.levelSettings == null) return;
+				if (!OriginalRequiredMods.TryGetValue(__instance, out var raw)) return;
+				RememberRequiredMods(__result, CopyRequiredMods(raw));
+				__result.levelSettings["requiredMods"] = new List<object>();
 			}
 		}
 
@@ -83,14 +134,24 @@ namespace Iridium.Patches.Compatibility
 		public static class EncodeRestorePatch
 		{
 			[HarmonyPrefix]
-			public static void Prefix(LevelData __instance)
+			public static void Prefix(LevelData __instance, out object? __state)
 			{
+				__state = null;
 				if (!Main.Settings.compatibility.ignoreRequiredMods) return;
-				if (__instance == null) return;
+				if (__instance?.levelSettings == null) return;
 				if (!OriginalRequiredMods.TryGetValue(__instance, out var raw) || raw == null) return;
 
+				__state = __instance.levelSettings["requiredMods"];
 				__instance.levelSettings["requiredMods"] = raw;
-				OriginalRequiredMods.Remove(__instance);
+			}
+
+			[HarmonyFinalizer]
+			public static Exception? Finalizer(LevelData __instance, object? __state, Exception? __exception)
+			{
+				// A disable/restore during encode clears the cache and must stay restored.
+				if (__state != null && __instance?.levelSettings != null && OriginalRequiredMods.TryGetValue(__instance, out _))
+					__instance.levelSettings["requiredMods"] = __state;
+				return __exception;
 			}
 		}
 

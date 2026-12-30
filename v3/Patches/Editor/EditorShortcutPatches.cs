@@ -221,7 +221,8 @@ namespace Iridium.Patches.Editor
 			[HarmonyPrefix]
 			public static bool Prefix(scnEditor __instance, scrFloor floorToSelect, bool cameraJump)
 			{
-				if (!Main.Settings.editorShortcuts.cameraFollowOnFloorSelect && cameraJump)
+				if (Main.Settings.editorShortcuts.enableEditorShortcuts
+					&& !Main.Settings.editorShortcuts.cameraFollowOnFloorSelect && cameraJump)
 				{
 					if (_reEntering) return true;
 					_reEntering = true;

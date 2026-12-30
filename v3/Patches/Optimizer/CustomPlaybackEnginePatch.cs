@@ -2290,7 +2290,10 @@ namespace Iridium.Patches.Optimizer
 						: captured.StartVal + (captured.EndVal - captured.StartVal) * eased);
 				}, endElapsed, (float)((segment.EndTime - now) / clockRate)).SetEase(Ease.Linear));
 			}
-			if (ADOBase.controller != null && ADOBase.controller.paused)
+			// A normal pause stays in PlayerControl and freezes scaled tweens via Time.timeScale.
+			// State pauses (Fail/WaitForStart) instead resume pausedTweens on PlayerControl entry.
+			if (ADOBase.controller != null && ADOBase.controller.paused
+				&& ADOBase.controller.state != States.PlayerControl)
 				foreach (var channels in groups.Values)
 					foreach (var sequence in channels.Values)
 					{
