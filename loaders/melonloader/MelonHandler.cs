@@ -42,8 +42,9 @@ namespace Iridium
                     using var reader = new StreamReader(settingsPath);
                     return (T)(serializer.Deserialize(reader) ?? new T());
                 }
-                catch
+                catch (Exception ex)
                 {
+                    MelonLogger.Error($"[LoadSettings] Failed to deserialize Settings.xml: {ex.Message}");
                     return new T();
                 }
             }

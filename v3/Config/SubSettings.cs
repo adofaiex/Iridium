@@ -429,4 +429,16 @@ namespace Iridium.Config
 	{
 		public bool enableAIO = false;
 	}
+
+	/// <summary>Material Design 3 / Material You visual &amp; motion settings shared across all UI surfaces.</summary>
+	public class AppearanceSettings
+	{
+		public string themeMode = "dark";          // "dark" | "light"
+		public string seedColor = "#6750A4";       // Material You seed hex
+		public float uiScale = 0.95f;              // 0.75 - 1.5
+		public float cornerScale = 1.0f;           // 0.0 - 1.5
+		public float animationSpeed = 1.0f;        // 0.0 (off) - 2.0
+		[System.Xml.Serialization.XmlIgnore]
+		public System.Collections.Generic.Dictionary<string, string> customColors = new();
+	}
 }

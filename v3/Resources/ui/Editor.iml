@@ -1,186 +1,176 @@
 <Iris>
-    <VBox gap="4">
-        <Text text={localize('EditorShortcuts')} style="title" />
-        <Separator />
-
-        <HBox align="center">
-            <Text text={localize('EnableEditorShortcuts')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EnableEditorShortcuts')" />
-            <Fill />
-            <Switch value={settings.editorShortcuts.enableEditorShortcuts} on-changed="OnEnableEditorShortcutsToggled" />
-        </HBox>
-        {isInfoExpanded('EnableEditorShortcuts') && <Text text={localize('EnableEditorShortcutsInfo')} style="hint" />}
-
-        {settings.editorShortcuts.enableEditorShortcuts && <>
-            <Separator />
-            <Text text={localize('EditorShortcutsDecoration')} style="subtitle" />
-            <Separator />
-
-            <HBox align="center">
-                <Text text={localize('ShortcutSelectAll')} style="label" />
-                <Fill />
-                <Button text={getShortcutDisplay(settings.editorShortcuts.selectAllKey, settings.editorShortcuts.selectAllModifiers)} on-click="OnBindSelectAllKey" />
-            </HBox>
-
-            <HBox align="center">
-                <Text text={localize('ShortcutDeselectAll')} style="label" />
-                <Fill />
-                <Button text={getShortcutDisplay(settings.editorShortcuts.deselectAllKey, settings.editorShortcuts.deselectAllModifiers)} on-click="OnBindDeselectAllKey" />
-            </HBox>
-
-            <HBox align="center">
-                <Text text={localize('ShortcutToggleVisibility')} style="label" />
-                <Fill />
-                <Button text={getShortcutDisplay(settings.editorShortcuts.toggleVisibilityKey, settings.editorShortcuts.toggleVisibilityModifiers)} on-click="OnBindToggleVisibilityKey" />
-            </HBox>
-
-            <HBox align="center">
-                <Text text={localize('ShortcutFocusDecoration')} style="label" />
-                <Fill />
-                <Button text={getShortcutDisplay(settings.editorShortcuts.focusDecorationKey, settings.editorShortcuts.focusDecorationModifiers)} on-click="OnBindFocusDecorationKey" />
-            </HBox>
-
-            <Separator />
-            <Text text={localize('EditorShortcutsNavigation')} style="subtitle" />
-            <Separator />
-
-            <HBox align="center">
-                <Text text={localize('ShortcutGoToFloor')} style="label" />
-                <Fill />
-                <Button text={getShortcutDisplay(settings.editorShortcuts.goToFloorKey, settings.editorShortcuts.goToFloorModifiers)} on-click="OnBindGoToFloorKey" />
-            </HBox>
-
-            <HBox align="center">
-                <Text text={localize('ShortcutSelectAllFloors')} style="label" />
-                <Fill />
-                <Button text={getShortcutDisplay(settings.editorShortcuts.selectAllFloorsKey, settings.editorShortcuts.selectAllFloorsModifiers)} on-click="OnBindSelectAllFloorsKey" />
-            </HBox>
-
-            <Separator />
-            <HBox align="center">
-                <Text text={localize('CameraFollowOnFloorSelect')} style="label" />
-                <Icon type="information" on-click="OnInfoToggle('CameraFollowOnFloorSelect')" />
-                <Fill />
-                <Checkbox value={settings.editorShortcuts.cameraFollowOnFloorSelect} on-changed="OnCameraFollowOnFloorSelectToggled" />
-            </HBox>
-            {isInfoExpanded('CameraFollowOnFloorSelect') && <Text text={localize('CameraFollowOnFloorSelectInfo')} style="hint" />}
-
-            <Separator />
-            <Text text={localize('EditorShortcutsPopup')} style="subtitle" />
-            <Separator />
-
-            <HBox align="center">
-                <Text text={localize('ShortcutPopupSave')} style="label" />
-                <Fill />
-                <Button text={getShortcutDisplay(settings.editorShortcuts.popupSaveKey, settings.editorShortcuts.popupSaveModifiers)} on-click="OnBindPopupSaveKey" />
-            </HBox>
-
-            <HBox align="center">
-                <Text text={localize('ShortcutPopupDiscard')} style="label" />
-                <Fill />
-                <Button text={getShortcutDisplay(settings.editorShortcuts.popupDiscardKey, settings.editorShortcuts.popupDiscardModifiers)} on-click="OnBindPopupDiscardKey" />
-            </HBox>
-        </>}
-
-        <Separator />
-        <Text text={localize('EditorAutoplayShortcuts')} style="subtitle" />
-        <Separator />
-
-        <HBox align="center">
-            <Text text={localize('EditorPauseAllowed')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EditorPauseAllowed')" />
-            <Fill />
-            <Switch value={settings.compatibility.editorPauseAllowed} on-changed="OnEditorPauseAllowedToggled" />
-        </HBox>
-        {isInfoExpanded('EditorPauseAllowed') && <Text text={localize('EditorPauseAllowedInfo')} style="hint" />}
-
-        {settings.compatibility.editorPauseAllowed && <>
-            <Separator />
-            <HBox align="center">
-                <Text text={localize('EditorPauseEnabled')} style="label" />
-                <Icon type="information" on-click="OnInfoToggle('EditorPauseEnabled')" />
-                <Fill />
-                <Checkbox value={settings.compatibility.editorPauseEnabled} on-changed="OnEditorPauseEnabledToggled" />
-            </HBox>
-            {isInfoExpanded('EditorPauseEnabled') && <Text text={localize('EditorPauseEnabledInfo')} style="hint" />}
-            {settings.compatibility.editorPauseEnabled && <>
-                <HBox align="center">
-                    <Text text={localize('EditorPauseKey')} style="label" />
+    <VBox gap="14">
+        <!-- Editor Shortcuts CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('EditorShortcuts')} class="md3-section-label" />
+            <VBox class="md3-group-single" gap="8">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableEditorShortcuts')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableEditorShortcuts')" />
                     <Fill />
-                    <Button text={getShortcutDisplay(settings.compatibility.editorPauseKey, settings.compatibility.editorPauseModifiers)} on-click="OnBindEditorPauseKey" />
+                    <Switch value={settings.editorShortcuts.enableEditorShortcuts} on-changed="OnEnableEditorShortcutsToggled" />
                 </HBox>
-                <Text text={localize('EditorPauseKeyHint')} style="hint" />
-            </>}
-        </>}
+                {isInfoExpanded('EnableEditorShortcuts') && <Text text={localize('EnableEditorShortcutsInfo')} class="hint" />}
 
-        <Separator />
-        <Text text={localize('EditorFloorOptimizations')} style="subtitle" />
-        <Separator />
+                {settings.editorShortcuts.enableEditorShortcuts && <>
+                    <Separator />
+                    <Text text={localize('EditorShortcutsDecoration')} class="text-secondary" />
+                    <HBox align="center" gap="8">
+                        <Text text={localize('ShortcutSelectAll')} class="label" />
+                        <Fill />
+                        <Button text={getShortcutDisplay(settings.editorShortcuts.selectAllKey, settings.editorShortcuts.selectAllModifiers)} class="md3-tonal" on-click="OnBindSelectAllKey" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('ShortcutDeselectAll')} class="label" />
+                        <Fill />
+                        <Button text={getShortcutDisplay(settings.editorShortcuts.deselectAllKey, settings.editorShortcuts.deselectAllModifiers)} class="md3-tonal" on-click="OnBindDeselectAllKey" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('ShortcutToggleVisibility')} class="label" />
+                        <Fill />
+                        <Button text={getShortcutDisplay(settings.editorShortcuts.toggleVisibilityKey, settings.editorShortcuts.toggleVisibilityModifiers)} class="md3-tonal" on-click="OnBindToggleVisibilityKey" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('ShortcutFocusDecoration')} class="label" />
+                        <Fill />
+                        <Button text={getShortcutDisplay(settings.editorShortcuts.focusDecorationKey, settings.editorShortcuts.focusDecorationModifiers)} class="md3-tonal" on-click="OnBindFocusDecorationKey" />
+                    </HBox>
 
-        <HBox align="center">
-            <Text text={localize('EnableEditorFloorOptimization')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EnableEditorFloorOptimization')" />
-            <Fill />
-            <Switch value={settings.optimizer.enableEditorFloorOptimization} on-changed="OnEditorFloorOptimizationToggled" />
-        </HBox>
-        {isInfoExpanded('EnableEditorFloorOptimization') && <Text text={localize('EnableEditorFloorOptimizationInfo')} style="hint" />}
+                    <Separator />
+                    <Text text={localize('EditorShortcutsNavigation')} class="text-secondary" />
+                    <HBox align="center" gap="8">
+                        <Text text={localize('ShortcutGoToFloor')} class="label" />
+                        <Fill />
+                        <Button text={getShortcutDisplay(settings.editorShortcuts.goToFloorKey, settings.editorShortcuts.goToFloorModifiers)} class="md3-tonal" on-click="OnBindGoToFloorKey" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('ShortcutSelectAllFloors')} class="label" />
+                        <Fill />
+                        <Button text={getShortcutDisplay(settings.editorShortcuts.selectAllFloorsKey, settings.editorShortcuts.selectAllFloorsModifiers)} class="md3-tonal" on-click="OnBindSelectAllFloorsKey" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('CameraFollowOnFloorSelect')} class="label" />
+                        <Icon type="information" on-click="OnInfoToggle('CameraFollowOnFloorSelect')" />
+                        <Fill />
+                        <Checkbox value={settings.editorShortcuts.cameraFollowOnFloorSelect} on-changed="OnCameraFollowOnFloorSelectToggled" />
+                    </HBox>
+                    {isInfoExpanded('CameraFollowOnFloorSelect') && <Text text={localize('CameraFollowOnFloorSelectInfo')} class="hint" />}
 
-        {settings.optimizer.enableEditorFloorOptimization && <>
-            <Separator />
-            <HBox align="center">
-                <Text text={localize('IncrementalFloorInsert')} style="label" />
-                <Icon type="information" on-click="OnInfoToggle('IncrementalFloorInsert')" />
-                <Fill />
-                <Switch value={settings.optimizer.incrementalFloorInsert} on-changed="OnIncrementalFloorInsertToggled" />
-            </HBox>
-            {isInfoExpanded('IncrementalFloorInsert') && <Text text={localize('IncrementalFloorInsertInfo')} style="hint" />}
+                    <Separator />
+                    <Text text={localize('EditorShortcutsPopup')} class="text-secondary" />
+                    <HBox align="center" gap="8">
+                        <Text text={localize('ShortcutPopupSave')} class="label" />
+                        <Fill />
+                        <Button text={getShortcutDisplay(settings.editorShortcuts.popupSaveKey, settings.editorShortcuts.popupSaveModifiers)} class="md3-tonal" on-click="OnBindPopupSaveKey" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('ShortcutPopupDiscard')} class="label" />
+                        <Fill />
+                        <Button text={getShortcutDisplay(settings.editorShortcuts.popupDiscardKey, settings.editorShortcuts.popupDiscardModifiers)} class="md3-tonal" on-click="OnBindPopupDiscardKey" />
+                    </HBox>
+                </>}
+            </VBox>
+        </VBox>
 
-            {settings.optimizer.incrementalFloorInsert && <>
-                <Separator />
-                <HBox align="center">
-                    <Text text={localize('RangeBasedRedraw')} style="label" />
-                    <Icon type="information" on-click="OnInfoToggle('RangeBasedRedraw')" />
+        <!-- Editor Autoplay Shortcuts CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('EditorAutoplayShortcuts')} class="md3-section-label" />
+            <VBox class="md3-group-single" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EditorPauseAllowed')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EditorPauseAllowed')" />
                     <Fill />
-                    <Checkbox value={settings.optimizer.rangeBasedRedraw} on-changed="OnRangeBasedRedrawToggled" />
+                    <Switch value={settings.compatibility.editorPauseAllowed} on-changed="OnEditorPauseAllowedToggled" />
                 </HBox>
-                {isInfoExpanded('RangeBasedRedraw') && <Text text={localize('RangeBasedRedrawInfo')} style="hint" />}
+                {isInfoExpanded('EditorPauseAllowed') && <Text text={localize('EditorPauseAllowedInfo')} class="hint" />}
 
-                <Separator />
-                <HBox align="center">
-                    <Text text={localize('SkipRedundantRemakePath')} style="label" />
-                    <Icon type="information" on-click="OnInfoToggle('SkipRedundantRemakePath')" />
+                {settings.compatibility.editorPauseAllowed && <>
+                    <HBox align="center" class="indent" gap="8">
+                        <Text text={localize('EditorPauseEnabled')} class="label" />
+                        <Icon type="information" on-click="OnInfoToggle('EditorPauseEnabled')" />
+                        <Fill />
+                        <Checkbox value={settings.compatibility.editorPauseEnabled} on-changed="OnEditorPauseEnabledToggled" />
+                    </HBox>
+                    {isInfoExpanded('EditorPauseEnabled') && <Text text={localize('EditorPauseEnabledInfo')} class="hint" />}
+                    {settings.compatibility.editorPauseEnabled && <>
+                        <HBox align="center" class="indent" gap="8">
+                            <Text text={localize('EditorPauseKey')} class="label" />
+                            <Fill />
+                            <Button text={getShortcutDisplay(settings.compatibility.editorPauseKey, settings.compatibility.editorPauseModifiers)} class="md3-tonal" on-click="OnBindEditorPauseKey" />
+                        </HBox>
+                        <Text text={localize('EditorPauseKeyHint')} class="hint" />
+                    </>}
+                </>}
+            </VBox>
+        </VBox>
+
+        <!-- Editor Floor & Interaction Optimizations CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('EditorFloorOptimizations')} class="md3-section-label" />
+
+            <VBox class="md3-group-top" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableEditorFloorOptimization')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableEditorFloorOptimization')" />
                     <Fill />
-                    <Checkbox value={settings.optimizer.skipRedundantRemakePath} on-changed="OnSkipRedundantRemakePathToggled" />
+                    <Switch value={settings.optimizer.enableEditorFloorOptimization} on-changed="OnEditorFloorOptimizationToggled" />
                 </HBox>
-                {isInfoExpanded('SkipRedundantRemakePath') && <Text text={localize('SkipRedundantRemakePathInfo')} style="hint" />}
+                {isInfoExpanded('EnableEditorFloorOptimization') && <Text text={localize('EnableEditorFloorOptimizationInfo')} class="hint" />}
 
-                <Separator />
-                <HBox align="center">
-                    <Text text={localize('OptimizeOffsetFloorEvents')} style="label" />
-                    <Icon type="information" on-click="OnInfoToggle('OptimizeOffsetFloorEvents')" />
+                {settings.optimizer.enableEditorFloorOptimization && <>
+                    <HBox align="center" class="indent" gap="8">
+                        <Text text={localize('IncrementalFloorInsert')} class="label" />
+                        <Icon type="information" on-click="OnInfoToggle('IncrementalFloorInsert')" />
+                        <Fill />
+                        <Switch value={settings.optimizer.incrementalFloorInsert} on-changed="OnIncrementalFloorInsertToggled" />
+                    </HBox>
+                    {isInfoExpanded('IncrementalFloorInsert') && <Text text={localize('IncrementalFloorInsertInfo')} class="hint" />}
+
+                    {settings.optimizer.incrementalFloorInsert && <>
+                        <HBox align="center" class="indent" gap="8">
+                            <Text text={localize('RangeBasedRedraw')} class="label" />
+                            <Icon type="information" on-click="OnInfoToggle('RangeBasedRedraw')" />
+                            <Fill />
+                            <Checkbox value={settings.optimizer.rangeBasedRedraw} on-changed="OnRangeBasedRedrawToggled" />
+                        </HBox>
+                        {isInfoExpanded('RangeBasedRedraw') && <Text text={localize('RangeBasedRedrawInfo')} class="hint" />}
+                        <HBox align="center" class="indent" gap="8">
+                            <Text text={localize('SkipRedundantRemakePath')} class="label" />
+                            <Icon type="information" on-click="OnInfoToggle('SkipRedundantRemakePath')" />
+                            <Fill />
+                            <Checkbox value={settings.optimizer.skipRedundantRemakePath} on-changed="OnSkipRedundantRemakePathToggled" />
+                        </HBox>
+                        {isInfoExpanded('SkipRedundantRemakePath') && <Text text={localize('SkipRedundantRemakePathInfo')} class="hint" />}
+                        <HBox align="center" class="indent" gap="8">
+                            <Text text={localize('OptimizeOffsetFloorEvents')} class="label" />
+                            <Icon type="information" on-click="OnInfoToggle('OptimizeOffsetFloorEvents')" />
+                            <Fill />
+                            <Checkbox value={settings.optimizer.optimizeOffsetFloorEvents} on-changed="OnOptimizeOffsetFloorEventsToggled" />
+                        </HBox>
+                        {isInfoExpanded('OptimizeOffsetFloorEvents') && <Text text={localize('OptimizeOffsetFloorEventsInfo')} class="hint" />}
+                    </>}
+                </>}
+            </VBox>
+
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('OptimizeEditorCameraDrag')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('OptimizeEditorCameraDrag')" />
                     <Fill />
-                    <Checkbox value={settings.optimizer.optimizeOffsetFloorEvents} on-changed="OnOptimizeOffsetFloorEventsToggled" />
+                    <Switch value={settings.optimizer.optimizeEditorCameraDrag} on-changed="OnOptimizeEditorCameraDragToggled" />
                 </HBox>
-                {isInfoExpanded('OptimizeOffsetFloorEvents') && <Text text={localize('OptimizeOffsetFloorEventsInfo')} style="hint" />}
-            </>}
-        </>}
+                {isInfoExpanded('OptimizeEditorCameraDrag') && <Text text={localize('OptimizeEditorCameraDragInfo')} class="hint" />}
+            </VBox>
 
-        <Separator />
-        <HBox align="center">
-            <Text text={localize('OptimizeEditorCameraDrag')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('OptimizeEditorCameraDrag')" />
-            <Fill />
-            <Switch value={settings.optimizer.optimizeEditorCameraDrag} on-changed="OnOptimizeEditorCameraDragToggled" />
-        </HBox>
-        {isInfoExpanded('OptimizeEditorCameraDrag') && <Text text={localize('OptimizeEditorCameraDragInfo')} style="hint" />}
-
-        <Separator />
-        <HBox align="center">
-            <Text text={localize('OptimizeEditorSelection')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('OptimizeEditorSelection')" />
-            <Fill />
-            <Switch value={settings.optimizer.optimizeEditorSelection} on-changed="OnOptimizeEditorSelectionToggled" />
-        </HBox>
-        {isInfoExpanded('OptimizeEditorSelection') && <Text text={localize('OptimizeEditorSelectionInfo')} style="hint" />}
+            <VBox class="md3-group-bottom" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('OptimizeEditorSelection')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('OptimizeEditorSelection')" />
+                    <Fill />
+                    <Switch value={settings.optimizer.optimizeEditorSelection} on-changed="OnOptimizeEditorSelectionToggled" />
+                </HBox>
+                {isInfoExpanded('OptimizeEditorSelection') && <Text text={localize('OptimizeEditorSelectionInfo')} class="hint" />}
+            </VBox>
+        </VBox>
     </VBox>
 </Iris>

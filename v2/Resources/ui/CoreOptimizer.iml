@@ -1,0 +1,165 @@
+<Iris>
+    <VBox gap="14">
+        <!-- Pillar 1: Graphic Optimization & Texture Compression -->
+        <VBox class={settings.optimizer.enableOptimizer ? 'md3-hero-on' : 'md3-hero-off'} gap="4">
+            <HBox align="center" gap="12">
+                <VBox gap="2" flexGrow="1">
+                    <Text text={localize('EnableOptimizer')} class="text-subtitle" />
+                    <Text text={localize('EnableOptimizerInfo')} class="text-secondary" />
+                </VBox>
+                <Switch value={settings.optimizer.enableOptimizer} on-changed="OnOptimizerToggled" />
+            </HBox>
+        </VBox>
+
+        {settings.optimizer.enableOptimizer && <>
+            <VBox gap="2">
+                <Text text={localize('CorePillarCompression')} class="md3-section-label" />
+                <VBox class="md3-group-top" gap="10">
+                    <HBox align="center" gap="10">
+                        <VBox gap="2" flexGrow="1">
+                            <Text text={localize('CorePillarCompression')} class="text-normal" />
+                            <Text text={getSavedVramText()} class="text-secondary" />
+                        </VBox>
+                        <Switch value={!settings.optimizer.dontCompress} on-changed="OnCompressToggled" />
+                    </HBox>
+
+                    {!settings.optimizer.dontCompress && <>
+                        <Spacer height="2" />
+                        <HBox align="center" gap="8">
+                            <Text text={optLabel('DivideImageBy')} class="label" />
+                            <Fill />
+                            <Slider value={settings.optimizer.divideBy} min="1" max="4" showValue="true" on-changed="OnDivideByChanged" />
+                        </HBox>
+                        <HBox align="center" gap="8">
+                            <Text text={optLabel('EnableHybridCompression')} class="label" />
+                            <Fill />
+                            <Switch value={settings.optimizer.enableHybridCompression} on-changed="OnHybridCompressionToggled" />
+                        </HBox>
+                        <HBox align="center" gap="8">
+                            <Text text={optLabel('UseLossyCompression')} class="label" />
+                            <Fill />
+                            <Switch value={settings.optimizer.useLossyCompression} on-changed="OnLossyCompressionToggled" />
+                        </HBox>
+                        {settings.optimizer.useLossyCompression && <HBox align="center" class="indent" gap="8">
+                            <Text text={optLabel('LossyQuality')} class="label" />
+                            <Fill />
+                            <Slider value={settings.optimizer.lossyQuality} min="10" max="100" showValue="true" on-changed="OnLossyQualityChanged" />
+                        </HBox>}
+                        <HBox align="center" gap="8">
+                            <Text text={optLabel('MultipleOf4')} class="label" />
+                            <Fill />
+                            <Checkbox value={!settings.optimizer.dontResizeMultipleOf4} on-changed="OnMultipleOf4Toggled" />
+                        </HBox>
+                        <HBox align="center" gap="8">
+                            <Text text={optLabel('DontResizeCollider')} class="label" />
+                            <Fill />
+                            <Checkbox value={settings.optimizer.dontResizeCollider} on-changed="OnDontResizeColliderToggled" />
+                        </HBox>
+                        <HBox align="center" gap="8">
+                            <Text text={optLabel('ShowSavedMemory')} class="label" />
+                            <Fill />
+                            <Checkbox value={!settings.optimizer.dontShowSavedMemory} on-changed="OnShowSavedMemoryToggled" />
+                        </HBox>
+                    </>}
+                </VBox>
+                <VBox class="md3-group-mid" gap="8">
+                    <HBox align="center" gap="8">
+                        <Text text={optLabel('RenderScale')} class="label" />
+                        <Fill />
+                        <Switch value={settings.optimizer.enableRenderScale} on-changed="OnRenderScaleToggled" />
+                    </HBox>
+                    {settings.optimizer.enableRenderScale && <HBox align="center" class="indent" gap="8">
+                        <Text text={optLabel('RenderScalePercent')} class="label" />
+                        <Fill />
+                        <Slider value={settings.optimizer.renderScalePercent} min="30" max="100" showValue="true" on-changed="OnRenderScalePercentChanged" />
+                    </HBox>}
+                </VBox>
+                <VBox class="md3-group-bottom" gap="4">
+                    <HBox align="center" gap="8">
+                        <Text text={optLabel('DisableShadows')} class="label" />
+                        <Fill />
+                        <Switch value={settings.optimizer.disableShadows} on-changed="OnDisableShadowsToggled" />
+                    </HBox>
+                </VBox>
+            </VBox>
+
+            <!-- Collapsible Advanced Micro-Tuning (Graphics/Gameplay/FX) -->
+            <VBox class="md3-group-single" gap="6">
+                <HBox align="center" gap="6">
+                    <ArrowButton direction={settings.expandMicroTuning ? 'down' : 'right'} on-click="OnSectionToggle('microTuning')" />
+                    <Text text={localize('AdvancedGameplayTuning')} class="text-subtitle" />
+                </HBox>
+                {settings.expandMicroTuning && <>
+                    <Separator />
+                    <Reference path="@OptimizerGameplay.iml" />
+                    <Separator />
+                    <Reference path="@OptimizerFx.iml" />
+                </>}
+            </VBox>
+        </>}
+
+        <!-- Pillars 2 & 3: Independent Custom Easing & Playback Engines -->
+        <VBox gap="2">
+            <Text text={localize('CorePillarPlayback')} class="md3-section-label" />
+            <VBox class="md3-group-top" gap="4">
+                <HBox align="center" gap="10">
+                    <VBox gap="2" flexGrow="1">
+                        <Text text={localize('CorePillarEasing')} class="text-normal" />
+                        <Text text={localize('EnableCustomEasingEngineInfo')} class="text-secondary" />
+                    </VBox>
+                    <Switch value={settings.optimizer.enableCustomEasingEngine} on-changed="OnCustomEasingEngineToggled" />
+                </HBox>
+            </VBox>
+            <VBox class="md3-group-bottom" gap="6">
+                <HBox align="center" gap="10">
+                    <VBox gap="2" flexGrow="1">
+                        <Text text={localize('CorePillarPlayback')} class="text-normal" />
+                        <Text text={localize('PlaybackRequiresEasingNote')} class="text-secondary" />
+                    </VBox>
+                    <Switch value={settings.optimizer.enableCustomPlaybackEngine} on-changed="OnEnableCustomPlaybackEngineToggled" />
+                </HBox>
+                {settings.optimizer.enableCustomPlaybackEngine && <Text text={localize('PlaybackManagedNote')} class="md3-badge" />}
+            </VBox>
+        </VBox>
+
+        <!-- Pillar 4: Memory Optimization (v2 fields) -->
+        <VBox gap="2">
+            <Text text={localize('CorePillarFerrite')} class="md3-section-label" />
+            <VBox class="md3-group-top" gap="4">
+                <HBox align="center" gap="10">
+                    <VBox gap="2" flexGrow="1">
+                        <Text text={localize('MemorySettings')} class="text-normal" />
+                        <Text text={localize('FerriteCoreSubtitle')} class="text-secondary" />
+                    </VBox>
+                    <Switch value={settings.memory.enableMemoryOptimization} on-changed="OnMemoryOptToggled" />
+                </HBox>
+            </VBox>
+            <VBox class="md3-group-mid" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableSmartGC')} class="label" />
+                    <Fill />
+                    <Switch value={settings.memory.enableSmartGC} on-changed="OnSmartGCToggled" />
+                </HBox>
+                {settings.memory.enableSmartGC && <>
+                    <HBox align="center" class="indent" gap="8">
+                        <Text text={localize('GCInterval')} class="label" />
+                        <Fill />
+                        <Slider value={settings.memory.gcInterval} min="10" max="600" showValue="true" on-changed="OnGCIntervalChanged" />
+                    </HBox>
+                    <HBox align="center" class="indent" gap="8">
+                        <Text text={localize('GCInGame')} class="label" />
+                        <Fill />
+                        <Switch value={settings.memory.gcInGame} on-changed="OnGCInGameToggled" />
+                    </HBox>
+                </>}
+            </VBox>
+            <VBox class="md3-group-bottom" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={optLabel('TrimEngineLoop')} class="label" />
+                    <Fill />
+                    <Switch value={settings.optimizer.trimEngineLoop} on-changed="OnTrimEngineLoopToggled" />
+                </HBox>
+            </VBox>
+        </VBox>
+    </VBox>
+</Iris>

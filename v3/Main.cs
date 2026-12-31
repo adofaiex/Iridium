@@ -103,8 +103,15 @@ namespace Iridium
             Handler = handler;
             Logger = new Logger();
             LogStartupBanner(runtimeHost);
-            Settings = handler.LoadSettings<Settings>();
+            Settings = Iridium.Config.IridiumConfigStore.Load(handler.ModPath, () => handler.LoadSettings<Settings>());
             Localization.Load();
+            Iris.Iml.Md3Theme.Apply(
+                Settings.appearance.themeMode,
+                Settings.appearance.seedColor,
+                Settings.appearance.uiScale,
+                Settings.appearance.cornerScale,
+                Settings.appearance.animationSpeed,
+                Settings.appearance.customColors);
             // Pre-rework builds stored the FerriteCore master switch; it folds into the
             // unified basic-optimization switch.
             if (Settings.memory.enableFerriteCore)
@@ -265,10 +272,9 @@ namespace Iridium
                     UI.MainWindow.ShowFirstRun();
                 }
                 else if (Main.Settings.lastVersion != CurrentVersion
-                    && (string.IsNullOrEmpty(Main.Settings.lastUpgradeMessageSeen_106_beta5)
-                        || Main.Settings.lastUpgradeMessageSeen_106_beta5 != "1.0.6_beta5"))
+                    && Main.Settings.lastUpgradeMessageSeen_2_1_3_snapshot2 != "2.1.3_snapshot2")
                 {
-                    UI.MainWindow.ShowUpgrade("UpgradeMessage_1_0_6_beta5");
+                    UI.MainWindow.ShowUpgrade("UpgradeMessage_2_1_3_snapshot2");
                 }
             }
             else

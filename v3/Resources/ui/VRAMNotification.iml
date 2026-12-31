@@ -3,18 +3,26 @@
         <Reference path="@Colors.iml" />
 
         <Style name="panel" on=".panel">
-            <Setter property="padding" value="12,12,12,12" />
-            <Setter property="radius" value="8" />
+            <Setter property="background" value="var(--md-sys-color-surface-container-high)" />
+            <Setter property="borderColor" value="var(--md-sys-color-outline-variant)" />
+            <Setter property="borderWidth" value="1" />
+            <Setter property="padding" value="12,16,12,16" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-large)" />
         </Style>
         <Style name="text" on=".text">
             <Setter property="fontSize" value="14" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
         </Style>
     </Resources>
 
-    <HBox class="panel bg-default" gap="8">
-        <Icon type={iconType} />
-        <Text text={message} class="text text-normal" />
-        <Fill />
-        {showStop && <Button text={stopText} class="primary" on-click="OnStop" width="80" />}
-    </HBox>
+    <!-- Material Design 3 Banner / Snackbar with Linear Progress Indicator -->
+    <VBox class="panel" gap="8">
+        <HBox gap="10" align="center">
+            <Icon type={iconType} size="20" />
+            <Text text={message} class="text" />
+            <Fill />
+            {showStop && <Button text={stopText} class="md3-tonal" on-click="OnStop" width="84" />}
+        </HBox>
+        {showStop && <ProgressBar value={progress} height="5" />}
+    </VBox>
 </Iris>

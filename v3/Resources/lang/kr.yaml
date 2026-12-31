@@ -1,0 +1,447 @@
+displayName: 한국어
+Language: 언어
+PanelToggleHotkey: 패널 단축키
+PanelToggleHotkeyInfo: Iridium 설정 패널을 여닫는 단축키입니다(모든 로더 공통). 버튼을 누른 뒤 새 조합을 입력하세요.
+PanelHotkeyHint: "Iridium은 독립 패널을 설정 화면으로 사용합니다. {0} 키로 엽니다."
+PanelHotkeyOpenLink: 여기를 눌러 열기
+UiImplementation: UI 구현 방식
+UiImplementationPanel: 독립 패널
+UiImplementationUmm: UnityModManager
+UiImplementationInfo: "설정 UI를 그리는 방식을 고릅니다. \"독립 패널\"은 Iridium 자체 창을 사용하며 단축키로 엽니다. \"UnityModManager\"는 UMM 설정 페이지에 직접 설정을 그리며, 이 경우 단축키로 패널을 열 수 없습니다. 변경 사항은 현재 화면을 닫고 다시 열어야 적용됩니다."
+UiImplementationUnavailable: 이 모드는 UnityModManager로 로드되지 않아 UnityModManager 구현을 사용할 수 없습니다.
+UiImplementationPending: 새 구현 방식은 현재 화면을 닫고 다시 열어야 적용됩니다.
+UiUmmClosePanelFirst: 독립 설정 패널이 아직 열려 있습니다. 먼저 닫아야 UnityModManager 설정 페이지에 설정 내용이 표시됩니다.
+UiUmmClosePanelButton: 독립 패널 닫기
+SearchHint: 모든 설정 검색...
+SearchResults: 검색 결과
+SearchNoResults: 일치하는 설정이 없습니다.
+SearchClear: 지우기
+SubTabBasics: 기본
+SubTabGameplay: 게임 성능
+SubTabFx: 이펙트 및 애니메이션
+SubTabAdvanced: 고급
+EnableOptimizer: 그래픽 최적화
+OptimizerSettings: 최적화
+ShowSavedMemory: 절약된 메모리 표시
+CompressImage: 이미지 압축 (권장)
+EnableHybridCompression: 하이브리드 압축 모드 사용
+MultipleOf4: 4의 배수로 크기 조정 (호환성 향상)
+DivideImageBy: 장식 배율
+DontResizeCollider: 장식 충돌체 크기 조정 안 함
+UseLossyCompression: 손실 압축 사용 (JPEG)
+LossyQuality: JPEG 품질
+RenderScale: 렌더 해상도 스케일
+RenderScalePercent: 렌더 스케일 비율
+DisableShadows: 장식 그림자 비활성화
+ImageOptimizations: 이미지 최적화
+RenderingOptimizations: 렌더링 최적화
+OptimizeDecorationUpdate: 장식 업데이트 최적화
+OptimizeHitboxDetection: 충돌 판정 최적화
+OptimizeTileUpdate: 타일 업데이트 최적화
+FastLoading: 빠른 로딩 (중복 컴포넌트 작업 감소)
+SavedMemoryMsg: "절약된 메모리: {0}MB"
+SavedMemoryLog: "최적화된 RAM: {0} MB"
+MethodNotFound: "{0} 메서드를 찾을 수 없습니다!"
+PropertyNotFound: "{0} 속성을 찾을 수 없습니다!"
+ModLoaded: "모드 로드됨 (언어: {0})"
+ModEnabled: 모드 활성화됨
+ModDisabled: 모드 비활성화됨
+UISettings: UI 설정
+RemoveNews: 홈 뉴스 제거
+HideBetaWatermark: 베타 워터마크 숨기기
+MoveAutoplayText: 자동 재생 텍스트 위치 사용자 지정
+ForceDifficultyUI: 난이도 UI 강제 표시 (CLS)
+AlwaysCountdown: 레벨 편집기에서 항상 카운트다운 표시
+EnablePausePlanetTrail: 일시정지 화면 행성 모션 트레일 표시
+EnableCircleArc: 원호 코너 활성화
+RestartRequired: 게임 재시작 후 적용됩니다
+EnableCustomBpm: 사용자 정의 BPM 활성화
+CustomBpm: 사용자 정의 BPM
+LevelSelectSettings: 레벨 선택 설정
+LobbyMusicSettings: 로비 음악
+LobbyFastMusic: 속도 전환 시 음악 변경
+LobbyCustomMusic: 사용자 정의 로비 음악 사용
+LobbyDefaultMusicPath: 기본 음악 경로
+LobbyFastMusicPath: 고속 음악 경로
+LobbyReloadMusic: 로비 음악 다시 로드
+LobbyMusicHint: 일부 변경사항은 로비에 다시 입장해야 완전히 적용됩니다.
+Apply: 적용
+CompatibilitySettings: 호환성 및 수정
+EnableLegacyPauseFix: 2.9.4 CCW U턴 일시정지 수정 되돌리기
+EnableNoFailTooEarly: "No Fail에서 치명적 장식이 보라색 'Too Early' 판정으로 변경"
+ScaleFilterSpeedWithPitch: 효과 속도를 노래 피치에 맞게 조정
+FixCameraRelativeDrag: 카메라 상대 장식 드래그 수정
+ForceAngleData: 레벨 로드 시 angleData 강제 사용
+ModNotInitialized: 모드가 초기화되지 않았습니다
+TextFileNotFound: "텍스트 파일을 찾을 수 없음: {0}"
+LoadedTextFile: "텍스트 파일 로드됨: {0}"
+FailedToLoadTextFile: "텍스트 파일 로드 실패: {0}\n{1}"
+ImageFileNotFound: "이미지 파일을 찾을 수 없음: {0}"
+LoadedTexture: "텍스처 로드됨: {0} ({1}x{2})"
+FailedToLoadImageData: "이미지 데이터 로드 실패: {0}"
+FailedToLoadTexture: "텍스처 로드 실패: {0}\n{1}"
+BinaryFileNotFound: "바이너리 파일을 찾을 수 없음: {0}"
+LoadedBinaryFile: "바이너리 파일 로드됨: {0} ({1} 바이트)"
+FailedToLoadBinaryFile: "바이너리 파일 로드 실패: {0}\n{1}"
+ResourcesFolderNotFound: "리소스 폴더를 찾을 수 없음: {0}"
+FailedToGetFiles: "파일을 가져올 수 없음: {0}"
+MemorySettings: 메모리 최적화
+LegacyLevelBehavior: 레거시 레벨 동작
+LegacyFlashMode: 레거시 플래시 동작
+LegacyCamRelativeToMode: 레거시 카메라 상대 동작
+ModeDefault: 기본값
+ModeAlwaysOff: 항상 끄기
+ModeAlwaysOn: 항상 켜기
+OptimizeMoveTrack: MoveTrack 이벤트 최적화
+OptimizeRecolorTrack: RecolorTrack 이벤트 최적화
+SkipEventIfPaused: 게임이 시작되지 않았을 때 모든 이벤트 무시
+SkipEventIfPausedWarning: 활성화하면 레벨이 재생되기 전 편집기 미리보기에서 트랙 색상, 위치 트랙, 이동 트랙을 포함한 모든 이벤트가 무시됩니다 (실제 게임플레이에는 영향을 주지 않음)
+SkipEventIfPausedWarningDetail: 레벨 미리보기 중 트랙 색상/위치 및 이벤트 아이콘이 초기 상태로 표시됩니다
+OptimizeEventIcons: 레벨 이벤트 아이콘 생성 최적화
+OptimizeScnGameUpdate: 게임 업데이트 로직 최적화
+OptimizeMoveDecorations: MoveDecorations 로직 최적화
+OptimizeFloorMesh: FloorMesh 렌더링 최적화 (실험적)
+OptimizeFilters: 필터 성능 최적화 (CPU 사용량 감소)
+GameOptimizations: 게임 최적화
+FirstRunTitle: 팁
+FirstRunMessage: Iridium은 최적화 모드이지만 여전히 불안정한 상황이 있을 수 있습니다. 게임에 문제가 발생하면 먼저 비활성화하는 것을 고려해주세요.
+Understand: 확인했습니다
+UpgradeTitle: 알림
+UpgradeMessage_1_0_6_beta5: 1.0.6_beta5에서 일부 패치가 다시 작성되어 일부 기능의 경험이 변경될 수 있습니다. 문제가 발생하면 즉시 이전 버전으로 되돌리세요.
+HitSoundSettings: 기타 옵션
+EnableHitSoundPitch: 타격음이 피치에 따라 변경
+JudgeTextSettings: 판정 텍스트 설정
+CustomJudgeText: 사용자 정의 판정 텍스트
+JudgeTextOffsetHint: "{offset} 또는 {offset:2}로 시간 오프셋 표시 (예: \"Perfect +{offset}ms\")"
+ResetJudgeText: 기본값으로 초기화
+ConvertJudgeTextToOffset: 오프셋 형식으로 일괄 변환
+JudgeText_TooEarly: 너무 빠름
+JudgeText_VeryEarly: 매우 빠름
+JudgeText_EarlyPerfect: 약간 빠름
+JudgeText_Perfect: 완벽
+JudgeText_PerfectMinus: 완벽-
+JudgeText_XPerfect: X 완벽
+JudgeText_PerfectPlus: 완벽+
+JudgeText_Midspin: 미드스핀
+JudgeText_FailedFloor: 실패한 타일
+JudgeText_LatePerfect: 약간 늦음
+JudgeText_VeryLate: 매우 늦음
+JudgeText_TooLate: 너무 늦음
+JudgeText_Multipress: 다중 입력
+JudgeText_FailMiss: 실패 (놓침)
+JudgeText_FailOverload: 실패 (과부하)
+SceneOptimizations: 장면 최적화
+OptimizeEventProcessing: 이벤트 처리 최적화 (이벤트 사전 분류)
+OptimizeEditorMouseDetection: 편집기 마우스 감지 최적화
+OptimizeEditorEventIndicators: 편집기 이벤트 표시기 최적화
+OptimizeHoldRenderer: 홀 메쉬 업데이트 최적화
+OptimizeEditorInteractions: 에디터 상호작용 최적화
+OptimizeEditorPlayTransition: 에디터 플레이 진입/종료 가속
+OptimizeEditorCameraDrag: 편집기 시야 드래그 최적화
+OptimizeEditorSelection: 타일 선택 및 인스펙터 패널 가속
+EnableTrackAnimationTimeline: 트랙 애니메이션 타임라인 최적화
+EnableFastChartLoading: 초고속 채보 로딩
+EnableCustomPlaybackEngine: 커스텀 재생 엔진 (실험적)
+CustomPlaybackPendingReloadMsg: 커스텀 재생 엔진 변경 사항은 다음 채보 로드 시 적용됩니다.
+OptimizeDeathReset: 실패 후 재시작 최적화
+OptimizeDecorationReset: 장식물 리셋 최적화
+OptimizeOnBeat: 비트 업데이트 중복 제거
+OptimizeSpectrum: 오디오 스펙트럼 캐시
+OptimizeHitTextPool: 판정 텍스트 지연 생성
+TrimEngineLoop: 미사용 엔진 루프 정리
+LoadingOptimizations: 로딩 최적화 (실험적)
+OptimizeMoveTrackTweens: MoveTrack 트윈 최적화 (GC 감소)
+BatchMoveDecorations: MoveDecorations 일괄 처리 (성능 향상)
+CorePerformanceOptimizations: 핵심 성능 최적화 (실험적)
+OptimizeFloorMeshCache: FloorMesh 캐시 최적화 (StringBuilder)
+OptimizeFloorMeshBatchUpdate: FloorMesh 일괄 업데이트 최적화 (프레임 분산)
+OptimizePlanetAngleCalculation: 행성 각도 계산 최적화 (증분)
+AggressivePerformanceOptimizations: 공격적 성능 최적화 (동작이 변경될 수 있음)
+OptimizeMoveTrackEventTweens: MoveTrack 이벤트 트윈 최적화 (LINQ 캐시)
+OptimizeRecolorTrackEventTweens: RecolorTrack 이벤트 트윈 최적화 (LINQ 캐시)
+OptimizeMoveDecorationEventTweens: MoveDecoration 이벤트 트윈 최적화 (캐시)
+OptimizeFloorUpdateCulling: 바닥 업데이트 최적화 (컬링)
+OptimizeFloorLateUpdate: 바닥 지연 업데이트 최적화 (더티 플래그)
+OptimizeDecorationManagerUpdate: 장식 관리자 최적화 (공간 분할)
+CoreSystemOptimizations: 핵심 시스템 최적화
+OptimizeConductorUpdate: 오디오 동기화 최적화 (임계값 업데이트)
+OptimizeCameraUpdate: 카메라 최적화 (변경되지 않은 프레임 건너뛰기)
+OptimizeInputSystem: 입력 시스템 최적화 (프레임 캐시)
+OptimizeUITextUpdate: UI 텍스트 최적화 (변경되지 않은 항목 건너뛰기)
+OptimizeStringCache: 문자열 캐시 최적화 (숫자 풀)
+OptimizeDOTweenCleanup: DOTween 정리 최적화 (자동 GC)
+OptimizerDescription: 메모리 사용량을 줄이고 렌더링 효율성을 개선하여 게임 성능 최적화
+UISettingsDescription: UI 모양과 동작 사용자 지정
+LevelSelectDescription: 레벨 선택 화면 및 로비 음악 설정 구성
+CompatibilityDescription: 이전 레벨 형식 및 동작에 대한 호환성 수정 활성화
+HitSoundDescription: 타격음 및 판정 텍스트 표시 사용자 지정
+OtherOptionsDescription: 기타 설정 옵션
+AsyncPatchProcessing: 처리 중...
+AsyncPatchWorkerStarted: 비동기 패치 작업자 스레드 시작됨
+AsyncPatchWorkerStopped: 비동기 패치 작업자 스레드 중지됨
+AsyncPatchProcessingAll: 모든 패치 처리 중...
+AsyncPatchProcessingOptimizer: 최적화 패치 처리 중...
+AsyncPatchProcessingCount: "{0}개 패치 처리 중..."
+AsyncPatchCompleted: 패치 작업 완료
+AsyncPatchError: "비동기 패치 작업자 오류: {0}"
+PatchManagerStatusChanged: "{0} 상태 변경됨: {1} -> {2}"
+PatchManagerAttemptApply: "{0} 적용 시도 중"
+PatchManagerSuccessApply: "{0} 적용 성공 ({1}개의 패치 바인딩)"
+PatchManagerNoMethods: "{0}에서 패치 메서드를 찾을 수 없음"
+PatchManagerFailedApply: "{0} 적용 실패: {1}"
+PatchManagerAttemptRemove: "{0} 제거 시도 중"
+PatchManagerUsingCache: "캐시된 바인딩을 사용하여 {0} 제거 ({1} 바인딩)"
+PatchManagerUsingFallback: "대체 방법을 사용하여 {0} 제거"
+PatchManagerSuccessRemove: "{0} 제거 성공"
+PatchManagerFailedRemove: "{0} 제거 실패: {1}"
+PatchManagerUnpatchedAll: 모든 패치 제거됨
+OptimizeFfxDecorations: Ffx 장식 최적화 (실험적, 업데이트 빈도 감소)
+DOTweenOptimizations: DOTween 최적화 (실험적)
+DOTweenOptimizationWarning: 활성화하면 효과 동작에 영향을 줄 수 있습니다
+EnableDOTweenOptimization: DOTween 최적화 활성화
+TweenerCapacity: Tweener 용량
+SequenceCapacity: Sequence 용량
+DOTweenDefaultRecyclable: 기본 재사용 가능
+DOTweenDisableSafeMode: 안전 모드 비활성화 (더 높은 성능)
+DOTweenOptimizationRestartRequired: 비활성화 후 완전히 복원하려면 게임을 다시 시작하세요
+ExtremeOptimizations: 극한 최적화
+EnableExtremeOptimization: 극한 최적화 활성화 (프레임 분산)
+MaxTweensPerFrame: 프레임당 최대 트윈 수
+ExtremeOptimizationHint: 극한 최적화는 대량의 트윈 생성을 여러 프레임에 분산하여 렉을 줄입니다. 장식이 극단적으로 많은 레벨용이며, 실험적 기능이므로 켜기를 권장하지 않습니다.
+PatchMode: 패치 모드
+UseILPatch: IL Transpiler 사용 (성능 우선)
+UseILPatchHint: "IL Transpiler 모드: 직접 IL 주입, 최고의 성능"
+UsePrefixPostfixHint: "Prefix/Postfix 모드: 표준 Harmony 패치, 최고의 호환성"
+FrameSpreadDecorationLoading: 프레임 분산 장식 로딩
+OptimizeLargeLevelLoading: 대형 채보 로딩 최적화
+ChunkedFloorSpawn: 바닥 분할 활성화 (실험적)
+DecorationsPerFrame: 프레임당 장식 수
+FrameSpreadLoadingHint: 장식 생성을 여러 프레임에 분산하여 많은 장식이 있는 레벨 로딩 시 렉 방지
+OptimizeLargeLevelLoadingInfo: "대형 채보 로딩/시작 시 효과가 없는 바닥의 컴포넌트 스캔을 건너뛰고, 로딩 단계별 [LoadProfiler] 시간 로그를 출력합니다. 수십만 바닥 채보에 켜세요. 최적화 마스터 스위치와 무관하게 동작합니다."
+ChunkedFloorSpawnInfo: 대형 채보의 바닥을 비활성 상태로 생성한 뒤 프레임마다 나눠 활성화하여 편집기가 한 프레임에 멈추지 않게 합니다. 플레이 시작 전에 강제로 전부 활성화됩니다. 표시나 편집기 상호작용이 이상하면 끄세요(나머지 로딩 최적화는 그대로 동작합니다).
+LoadingDecorationsProgress: "장식 로딩 중: {0}/{1}"
+LoadingDecorationsStop: 중지
+LoadingMoveDecImagesProgress: "MoveDecorations 이미지 미리 로딩 중: {0}/{1}"
+CustomLevelReadOptimization: 커스텀 레벨 읽기 최적화
+ParticleOptimizations: 파티클 최적화
+OptimizeParticle: 파티클 최적화 활성화
+OptimizeParticleInactive: 비활성/화면 밖 파티클 건너뛰기 (객체 풀링도 활성화)
+OptimizeParticleCulling: 화면 밖 파티클 시뮬레이션 일시중지
+OptimizeParticleLod: "LOD: 먼 파티클 업데이트 건너뛰기"
+PortalTravelFix: 포털 이동 수정
+FixJudgeRotation: Perfect가 아닌 판정에서 회전 애니메이션 수정
+FixCoopPauseLock: 협동 모드에서 일시정지 비트가 다른 플레이어를 잠그는 문제 수정
+FixEditorPlayResetMistakes: 편집기 재생 시 실패 기록 초기화
+FixTurnaroundCondition: 유턴 바닥에서 일시정지 비트 타이밍 수정
+FixDecorationPlaceholderTree: 장식물 기본 나무(플레이스홀더) 버그 수정 (3.3.1+)
+EditorPauseAllowed: 편집기 자동 재생에서 일시정지 활성화
+EditorPauseEnabled: 사용자 정의 일시정지 키 사용
+EditorPauseKey: 일시정지 키
+EditorPauseKeyPress: 키를 누르세요...
+EditorPauseKeyHint: 자동 재생 중 이 키를 눌러 일시정지/재개합니다. 버튼을 클릭한 후 키보드 키를 눌러 바인딩하세요
+CompatibleBehavior: 호환 동작
+BugFixes: 버그 수정
+EditorFloorOptimizations: 편집기 최적화
+EnableEditorFloorOptimization: 편집기 바닥 최적화 활성화
+IncrementalFloorInsert: 증분 바닥 삽입/삭제 (전체 경로 재구성 건너뛰기)
+RangeBasedRedraw: 범위 기반 다시 그리기 (영향받은 바닥만 다시 그림)
+SkipRedundantRemakePath: 중복 RemakePath 호출 건너뛰기
+OptimizeOffsetFloorEvents: 이벤트의 바닥 ID 오프셋 최적화
+SkipApplyEventsOnInsert: 증분 삽입 시 전체 이벤트 재적용 건너뛰기
+EditorFloorOptimizationWarning: 이 최적화는 편집기의 바닥 재구성 로직을 변경합니다. 시각적 결함이 발생하면 비활성화하세요.
+EditorShortcuts: 단축키
+EditorAutoplayShortcuts: 자동 재생 단축키
+EnableEditorShortcuts: 편집기 키보드 단축키 활성화
+EditorShortcutsSettings: 단축키 설정
+EditorShortcutsDecoration: 장식
+EditorShortcutsNavigation: 탐색
+EditorShortcutsPopup: 팝업
+EditorShortcutsHint: 키 버튼을 클릭하여 새 키를 바인딩합니다. 오른쪽의 수정자 버튼을 클릭하여 조합을 순환합니다 (C=Ctrl, A=Alt, S=Shift).
+ShortcutSelectAll: 모든 장식 선택
+ShortcutDeselectAll: 모든 선택 해제
+ShortcutToggleVisibility: 장식 가시성 전환
+ShortcutFocusDecoration: 선택한 장식에 초점
+ShortcutGoToFloor: 선택한 바닥으로 이동
+CameraFollowOnFloorSelect: 바닥 선택 시 카메라 따라가기
+ShortcutSelectAllFloors: 모든 바닥 선택
+ShortcutPopupSave: 팝업 - 저장
+ShortcutPopupDiscard: 팝업 - 취소
+CustomEasingEngine: 사용자 정의 이징 엔진
+EnableCustomEasingEngine: 사용자 정의 이징 엔진 활성화
+CustomEasingEngineHint: ADOFAI가 현재 사용하는 엔진 대신 경량 커스텀 이징 엔진으로 Move Track / Recolor Track / Move Decorations를 처리합니다. 위의 개별 최적화 옵션과 동시에 사용할 수 없습니다.
+CustomEasingEngineConflictDetected: 충돌하는 최적화 설정으로 인해 사용자 정의 이징 엔진이 자동으로 비활성화되었습니다. MoveTrack/RecolorTrack/MoveDecoration 최적화를 비활성화한 후 다시 활성화하세요.
+AsyncInputSettings: 비동기 입력 최적화
+EnableAsyncInput: 비동기 입력 최적화 활성화
+AsyncInputHint: 고정밀 시스템 타이머를 사용하여 오디오 시간 정확도를 향상시키고 입력 지연을 줄입니다. 높은 BPM/고밀도 레벨에 권장됩니다.
+AsyncInputWarning: "경고: 이 기능을 활성화한 상태에서 플레이한 레벨은 반드시 별도로 표시해야 합니다. 표시되지 않은 레벨로 인해 발생하는 모든 결과에 대해 Iridium 개발팀은 책임을 지지 않습니다."
+IridiumHint: "작성자는 영어와 중국어만 구사할 수 있습니다. 한국어 번역은 AI를 사용했으며 부정확할 수 있습니다. 번역에 기여하려면 https://github.com/adofaiex/Iridium를 방문해 주세요."
+ShowAutoplayHintUI: 자동 재생 힌트 UI 표시
+CustomAutoplayHint: 사용자 정의 힌트 내용
+AutoplayHintTemplate: "힌트 템플릿. {autoplay} {status} {key} 지원"
+AutoplayStatusEnabled: 활성화됨
+ThirdPartyMods: 서드파티
+IgnoreRequiredMods: 필요한 서드파티 모드 무시
+IgnoreRequiredModsWarning: 필요한 서드파티 모드를 무시합니다. 레벨이 제대로 재생되지 않을 수 있습니다.
+MissingModsNotice: "누락된 모드: {0} 외 {1}개"
+MissingModsNoticeSingle: "누락된 모드: {0}"
+CustomEventReadOnlyNotice: 이 이벤트는 서드파티 모드가 설치된 경우에만 작동합니다. 비활성화하거나 제거만 할 수 있습니다.
+GeneralSettings: 일반
+TutorialHint: "튜토리얼 및 기능 설명:"
+EditorSettings: 편집기
+AudioSettings: 오디오
+UIBehavior: UI 동작
+AutoplayDisplay: 오토플레이 표시
+EnableLobbyMusicPatch: 로비 음악 패치 활성화
+EnableJudgeTextCustomization: 판정 텍스트 커스터마이징 활성화
+OptimizePlayerInputAllocations: 플레이어 입력 할당 최적화
+OptimizeRDInputAllocations: 입력 키 목록 할당 최적화
+OptimizeGameplayAllocations: 게임플레이 매 프레임 할당 최적화
+BasicMemoryOptimization: 기본 메모리 최적화
+AdvancedMemoryOptimization: 고급 최적화
+EnableVirtualMemoryOptimization: 가상 메모리 최적화 활성화
+VmTrimOnLevelLoad: 레벨 로드 시 최적화
+VmTrimOnEditorEnter: 에디터 진입 시 최적화
+EnableOptimizerInfo: Iridium 최적화의 메인 스위치입니다. 비활성화하면 아래의 모든 옵션이 무시되고 게임은 원본과 동일하게 실행됩니다.
+CompressImageInfo: 커스텀 레벨 텍스처(배경, 장식물)를 로드할 때 압축하여 그래픽 메모리 사용량을 줄입니다. 화질이 눈에 띄게 나빠지면 끄세요.
+EnableHybridCompressionInfo: 이 옵션을 켜면 Iridium의 텍스처 압축 방식이 CPU 전용에서 CPU + GPU로 변경됩니다. 채보 텍스처 압축 속도를 높이고 싶다면 이 옵션을 켜 보세요.
+ShowSavedMemoryInfo: 레벨 로드 시 텍스처 압축으로 절약된 그래픽 메모리 양을 표시합니다.
+UseLossyCompressionInfo: 무손실 대신 DXT 손실 압축을 사용합니다. 메모리 사용량이 크게 줄고 화질은 약간 손실됩니다. 메모리가 적은 GPU에 유용합니다.
+LossyQualityInfo: 손실 텍스처 압축 품질 (10-100). 낮을수록 메모리를 절약하지만 화면 결함이 두드러집니다.
+MultipleOf4Info: GPU 블록 압축이 효율적으로 적용되도록 텍스처 크기를 4 픽셀의 배수로 맞춥니다.
+DivideImageByInfo: 압축 전에 모든 커스텀 텍스처를 이 배율로 축소합니다 (2 = 가로세로 절반). 높을수록 메모리를 절약하지만 선명도가 떨어집니다.
+DontResizeColliderInfo: 텍스처를 축소한 후에도 장식물 충돌 범위를 원래 크기로 유지하여, 판정 범위에 의존하는 장식물이 정상 동작합니다.
+RenderScaleInfo: 게임 화면을 낮은 해상도로 렌더링한 뒤 화면에 맞게 확대합니다. GPU 부하가 크게 줄어 FPS가 향상되지만 화면이 약간 부드러워집니다. 입력 좌표 변환은 자동으로 보정됩니다. 레벨 화면에만 적용되며 메뉴에는 영향을 주지 않습니다.
+DisableShadowsInfo: 옵티마이저 사용 중 실시간 그림자를 강제로 끕니다. 실시간 그림자는 비용이 커서 보통 FPS가 향상됩니다.
+OptimizeDecorationUpdateInfo: 각 장식물의 컴포넌트를 미리 기억해 두어, 업데이트할 때마다 다시 찾지 않습니다.
+OptimizeHitboxDetectionInfo: "장식물 간 충돌 판정을 가속합니다: 실제로 판정에 참여하는 장식물만 검사하고, 아무 일도 일어나지 않을 검사는 건너뜁니다."
+OptimizeTileUpdateInfo: 각 블록의 컴포넌트를 미리 기억해 두고, 업데이트 과정의 불필요한 작업을 건너뜁니다.
+OptimizeMoveTrackInfo: MoveTrack 이벤트 처리를 가속합니다. 이동 내내 컴포넌트를 반복해서 찾는 대신 한 번만 찾습니다.
+OptimizeRecolorTrackInfo: RecolorTrack 이벤트 처리를 가속합니다. 트랙 컴포넌트를 기억해 두고 불필요한 색상 작업을 건너뜁니다.
+SkipEventIfPausedInfo: 게임이 일시정지 중이거나 아직 시작하지 않았을 때는 채보 이벤트를 블록에 적용하지 않습니다. 미리보기에 대한 영향은 위의 경고를 참고하세요.
+OptimizeEventIconsInfo: 블록의 이벤트 아이콘이 실제로 바뀔 때만 다시 그립니다.
+OptimizeScnGameUpdateInfo: 게임의 매 프레임 기본 갱신 로직을 가볍게 만들어, 매 프레임의 반복 검사·탐색·메모리 할당을 줄입니다.
+OptimizeMoveDecorationsInfo: MoveDecorations 이벤트를 장식물 하나씩 순회하지 않고 일괄 처리합니다.
+OptimizeFfxDecorationsInfo: "화면 밖이거나 완전히 멈춘 이펙트 장식물의 업데이트를 건너뜁니다. 주의: 이펙트가 복잡한 채보에서는 화면이 어긋나 보일 수 있습니다."
+OptimizeFloorMeshInfo: 저장해 둔 블록 형태 데이터를 재사용하고, 형태가 실제로 바뀔 때만 메시를 다시 만듭니다.
+OptimizeFiltersInfo: "장식물 필터의 RT 렌더 결과를 캐시합니다: 필터가 변하지 않은 장식물은 매 프레임 blit 체인을 건너뜁니다. 필터 파라미터 트윈과 필터 이벤트는 자동으로 캐시를 무효화하며, 자체 시간 애니메이션이 있는 필터(VHS, 노이즈, 비/눈, 글리치 등)는 캐시하지 않습니다."
+FastLoadingInfo: 이벤트 적용, 오브젝트 생성 등 초기화 작업의 일부를 줄여 레벨 로딩 속도를 높입니다.
+EnableCustomEasingEngineInfo: MoveTrack / RecolorTrack / MoveDecorations를 DOTween 대신 내장 경량 이징 엔진으로 처리합니다. 위의 해당 개별 최적화 옵션과 동시에 사용할 수 없습니다.
+OptimizeParticleInfo: 아래 파티클 최적화들의 메인 스위치입니다.
+OptimizeParticleInactiveInfo: 비활성 파티클 시스템 시뮬레이션을 건너뛰고, 파괴 후 다시 만드는 대신 저장해 두었다가 재사용합니다.
+OptimizeParticleCullingInfo: 방출기가 화면 밖에 있는 동안 파티클 시뮬레이션을 일시정지합니다.
+OptimizeParticleLodInfo: 여러 파티클 시스템이 동시에 방출될 때 파티클 수를 자동으로 줄입니다.
+OptimizeEventProcessingInfo: 로드 시점에 채보 이벤트를 그룹별로 묶어 두어, 실행 중 필요 없는 이벤트를 빠르게 건너뛰게 합니다.
+OptimizeEditorMouseDetectionInfo: 에디터에서 마우스 아래의 대상을 찾을 때 모든 블록과 장식물을 하나씩 검사하지 않도록 합니다.
+OptimizeEditorEventIndicatorsInfo: 선택 영역이 실제로 바뀔 때만 에디터 이벤트 인디케이터 UI를 다시 그립니다.
+OptimizeHoldRendererInfo: 홀의 형상이 변하지 않은 프레임에서는 머티리얼/메쉬 쓰기를 건너뛰고 채움 진행도만 갱신합니다.
+OptimizeEditorInteractionsInfo: 에디터에서 불필요한 전체 레벨 복사와 선형 검색(저장 상태, 백업, 장식물/이벤트 검색)을 제거합니다. 수십만 이벤트 차트에서 효과가 큽니다.
+OptimizeEditorPlayTransitionInfo: 텍스처 캐시를 유지하고, 중복 장식물 초기화 및 불필요한 RemakePath 호출을 건너뛰며, MoveDecorations/MoveTrack/타일 등장·퇴장 효과를 재사용 호스트로 가상화하여 에디터 플레이 진입과 종료 속도를 크게 높입니다.
+OptimizeEditorCameraDragInfo: 편집기 시야를 드래그하거나 확대/축소할 때 화면 밖(시차 없음) 장식물의 매 프레임 위치/셰이더 갱신을 건너뛰어 장식물이 많은 대형 채보도 부드럽게 이동합니다. 화면에 들어오면 즉시 다시 갱신됩니다.
+OptimizeEditorSelectionInfo: 타일-이벤트 인덱스를 캐시하고 이벤트 표시기를 재사용하며, 인스펙터 패널의 속성 활성 상태 갱신을 속성마다 반복하던 것을 한 번으로 합쳐 타일 선택과 인스펙터 패널 호출 속도를 높입니다.
+EnableTrackAnimationTimelineInfo: MoveTrack 및 Extend를 제외한 타일 등장/퇴장 애니메이션을 평탄한 시간 인덱스 타임라인(ADOKTL 방식)으로 컴파일하여 Update와 Scrub 부하를 줄입니다.
+EnableFastChartLoadingInfo: 병렬 이벤트 디코딩, O(1) 장식물 텍스처 사전 삽입, 병렬 이미지 프리페치/리사이즈, 로딩 중 UnloadUnusedAssets 생략, 프레임당 40ms 장식물 생성으로 대형 채보 로딩을 크게 가속합니다.
+EnableCustomPlaybackEngineInfo: "Rust iridium_core 기반의 ADOKTL 스타일 평면 CSR 타임라인 재생 엔진(순수 C# 폴백 포함, v2/v3 공유). 채보 세션별로 고정되어 플레이/에디터 재생 중에는 전환할 수 없습니다."
+OptimizeDeathResetInfo: 재시작 시 이미 시작 상태인 블록을 건너뛰고, 홀 객체를 파괴/재생성 대신 재사용합니다.
+OptimizeDecorationResetInfo: 재시작 시 플레이 중 수정된 장식물만 전체 초기화를 다시 수행합니다.
+OptimizeOnBeatInfo: 각 블록의 OnBeat가 비트당 한 번만 실행됩니다(원본은 두 번 루프를 돕니다).
+OptimizeSpectrumInfo: 오디오 스펙트럼을 프레임당 한 번만 계산해 지휘자, 볼륨 트래커, 배경 바가 공유합니다.
+OptimizeHitTextPoolInfo: 레벨 로드 시 약 1400개의 객체를 미리 만들지 않고 필요할 때 생성합니다.
+TrimEngineLoopInfo: 채보를 플레이하는 동안 게임이 쓰지 않는 Unity PlayerLoop 단계(XR/AR, AI, 바람, 3D 물리, 레거시 마우스 이벤트)를 제거합니다. 일시정지, 레벨 종료 또는 이 옵션을 끄면 원래 루프로 돌아갑니다.
+OptimizeMoveTrackTweensInfo: MoveTrack 트윈을 필요할 때 한꺼번에 만들어, 수천 개의 트윈 때문에 로딩이 멈추지 않게 합니다.
+BatchMoveDecorationsInfo: 장식물을 하나씩 처리하는 대신 여러 개를 한 번에 이동시킵니다.
+CustomLevelReadOptimizationInfo: .adofai 레벨 파일을 읽을 때 불필요한 중간 과정을 줄여 더 빠르게 읽어 들입니다.
+FrameSpreadDecorationLoadingInfo: 장식물을 한 번에 만들지 않고 여러 프레임에 걸쳐 생성하여, 무거운 레벨 로딩 시 긴 정지를 방지합니다.
+DecorationsPerFrameInfo: 프레임 분산 로딩 사용 중 프레임당 생성할 장식물 수 (10-500).
+EnableDOTweenOptimizationInfo: "DOTween을 전역적으로 조정합니다: 트윈 오브젝트를 미리 확보하고 초기화를 단순화하여 애니메이션 처리로 인한 렉을 줄입니다."
+TweenerCapacityInfo: DOTween이 미리 준비할 트윈 용량 (200-2000). 평소 레벨에서 동시에 돌아가는 트윈 수에 맞추세요.
+SequenceCapacityInfo: DOTween이 미리 준비할 시퀀스 용량 (50-500).
+DOTweenDefaultRecyclableInfo: "새 트윈은 기본적으로 재사용됩니다: 끝난 트윈은 버려지지 않고 풀로 돌아갑니다."
+DOTweenDisableSafeModeInfo: DOTween의 안전 검사를 끕니다. 약간 더 빠르지만, 파괴된 대상으로 인한 문제가 조용히 무시되지 않고 오류로 나타납니다.
+EnableExtremeOptimizationInfo: 트윈 생성 같은 무거운 작업을 여러 프레임에 나누어 실행합니다. 오브젝트가 수만 개에 달하는 극단적인 채보용입니다.
+MaxTweensPerFrameInfo: 극한 최적화 사용 중 프레임당 생성하는 최대 트윈 수 (50-500). 낮을수록 프레임이 안정되지만 전체 로딩은 느려집니다.
+BasicMemoryOptimizationInfo: "흩어져 있던 메모리 정리 기능들(씬 전환 정리, GC 튜닝, 엔진 튜닝)을 이 단일 스위치로 통합했습니다. 그냥 켜면 됩니다. 세부 조정: Config/FerriteCore.json."
+EnableVirtualMemoryOptimizationInfo: 당장 쓰지 않는 메모리를 디스크의 가상 메모리(페이지 파일)로 옮겨 물리 메모리를 확보합니다. PCL2의 메모리 최적화와 같은 원리입니다. Windows 전용 — HDD 사용자는 신중하게.
+VmTrimWindowsOnlyHint: Windows 전용; 기계식 하드디스크 사용자는 신중하게.
+VmTrimOnLevelLoadInfo: 레벨에 진입할 때 메모리를 한 번 정리하여 메뉴와 이전 레벨이 남긴 부분을 해제합니다.
+VmTrimOnEditorEnterInfo: 에디터에 진입할 때 남은 메모리를 정리합니다.
+OptimizePlayerInputAllocationsInfo: 플레이어 입력 처리의 반복 메모리 할당을 제거하여, 입력 확인으로 인한 렉 스파이크를 막습니다.
+OptimizeRDInputAllocationsInfo: 입력 키 목록을 다시 만들 때의 반복 메모리 할당을 제거합니다.
+OptimizeGameplayAllocationsInfo: 게임이 매 프레임 만드는 메모리 쓰레기(행성 히트박스 감지, 트랙 색상 애니메이션, 필터 호출)를 제거하여 끊김을 줄입니다. 화면이나 게임플레이 변화는 없습니다.
+RemoveNewsInfo: 메인 메뉴의 뉴스 패널을 숨깁니다.
+HideBetaWatermarkInfo: 베타 버전 워터마크를 숨깁니다.
+ForceDifficultyUIInfo: 원본이 일부 CLS 레벨에서 숨기는 난이도 선택 UI를 강제로 표시합니다.
+AlwaysCountdownInfo: 에디터 플레이테스트 시작 시에도 카운트다운을 재생합니다 (원본 에디터에서는 건너뜀).
+EnablePausePlanetTrailInfo: 일시정지 메뉴를 열 때 일시정지 행성의 모션 궤적을 계속 표시합니다 (원본은 비활성화함).
+EnableCircleArcInfo: "라운드 코너 비주얼 복원: 설정된 각도 범위의 회전에 큰 원호 코너를 적용합니다 (기본값 90°~105°, 원본의 직각 표현과 동일). 범위를 조정하면 둔각 회전에도 동일한 원호를 적용할 수 있습니다. 180°에 가까운 거의 직선인 회전은 원본 그대로 유지됩니다."
+CircleArcMinAngle: 원호 코너를 적용할 최소 각도
+CircleArcMaxAngle: 원호 코너를 적용할 최대 각도
+ShowAutoplayHintUIInfo: 오토플레이 중 화면 힌트 오버레이를 표시합니다.
+CustomAutoplayHintInfo: 내장 텍스트 대신 템플릿으로 오토플레이 힌트 내용을 직접 지정합니다.
+MoveAutoplayTextInfo: 오토플레이 상태 텍스트 위치 잠금을 해제하여 아래 X/Y 슬라이더로 자유롭게 이동할 수 있습니다.
+EnableJudgeTextCustomizationInfo: "판정 텍스트(Perfect, TooEarly...)를 커스터마이징하고 {offset} 으로 정확한 타이밍 표시가 가능합니다."
+EnableLegacyPauseFixInfo: (더 이상 필요하지 않지만 유지됨) v2.9.3의 일시정지 로직을 복원하여 구형 채보 및 모드와 호환합니다.
+EnableNoFailTooEarlyInfo: "No Fail 사용 중 치명적인 장식물에 부딪히면 죽는 대신 보라색 'TooEarly' 판정으로 전환됩니다."
+ScaleFilterSpeedWithPitchInfo: 이펙트 애니메이션 속도가 피치(재생 배속)를 따라가므로, 배속을 바꿔도 시각 효과가 동기화됩니다.
+FixCameraRelativeDragInfo: 에디터에서 카메라가 회전/줌된 상태의 장식물 드래그 오프셋을 수정합니다.
+PortalTravelFixInfo: 레벨 전환이 이미 진행 중일 때 중복 포털 트리거를 무시하여 상태 손상을 방지합니다.
+FixEditorPlayResetMistakesInfo: 에디터에서 플레이테스트 시작 시 실수 카운터를 올바르게 초기화합니다.
+FixTurnaroundConditionInfo: 유턴 감지 조건을 v2.9.8 동작과 일치시켜, 경계 상황의 오판정을 수정합니다.
+FixDecorationPlaceholderTreeInfo: 3.3.1 (r148) 이후 사망 후 재시작 시 일부 장식물이 기본 나무 텍스처로 바뀌는 버그를 수정합니다.
+FixJudgeRotationInfo: 싱글 플레이에서 Perfect가 아닌 판정 텍스트가 회전하지 않던 문제를 수정합니다.
+FixCoopPauseLockInfo: 협동 모드에서 일시정지 비트 잠금을 전역이 아닌 플레이어별로 개별 적용합니다.
+ForceAngleDataInfo: 레거시 채보의 각도 데이터를 자동 보정하지 않고 그대로 읽습니다.
+UseILPatchInfo: "IL Transpiler 모드: 직접 IL 주입, 최고 성능. 끄면 Prefix/Postfix 모드: 표준 Harmony 패치, 최고 호환성."
+IgnoreRequiredModsInfo: 필수 모드 검사를 건너뛰어 목록의 모든 모드를 설치하지 않고도 로비에 참여할 수 있습니다. 기능 누락이나 크래시가 발생할 수 있습니다.
+EnableHitSoundPitchInfo: 타격음이 고정 피치 대신 음악 피치/속도 설정을 따라갑니다.
+EnableAsyncInputInfo: 고정밀 시스템 타이머로 오디오 타이밍 정확도를 높이고 입력 지연을 줄입니다. 고 BPM / 고밀도 채보에 권장됩니다.
+EnableLobbyMusicPatchInfo: 아래 로비 음악 커스터마이징을 활성화합니다. 일부 변경은 로비에 다시 들어가야 완전히 적용됩니다.
+EnableCustomBpmInfo: 로비 음악 동기화에 사용되는 BPM을 덮어씁니다.
+LobbyFastMusicInfo: 게임 배속이 1x를 초과하면 로비에서 별도의 빠른 음악을 사용합니다.
+LobbyCustomMusicInfo: 로비 음악을 아래에서 설정한 자체 오디오 파일로 교체합니다.
+EnableEditorShortcutsInfo: 장식물 선택 및 내비게이션용 에디터 단축키를 추가합니다 (아래 목록).
+CameraFollowOnFloorSelectInfo: Go To Floor / Select All Floors 사용 시 선택한 블록으로 에디터 카메라가 이동합니다.
+EditorPauseAllowedInfo: 에디터 오토플레이 중 일시정지/재개를 허용합니다.
+EditorPauseEnabledInfo: 에디터 오토플레이 중 아래의 사용자 지정 일시정지 키를 활성화합니다.
+EnableEditorFloorOptimizationInfo: 아래 에디터 블록 성능 최적화의 메인 스위치입니다. 매우 긴 채보 편집 시 권장됩니다.
+IncrementalFloorInsertInfo: 블록 삽입/삭제 시 레벨 전체를 다시 만들지 않고 주변 블록만 처리합니다.
+RangeBasedRedrawInfo: 편집 후 전체가 아니라 영향 받은 범위의 홀드/행성/숫자만 다시 그립니다.
+SkipRedundantRemakePathInfo: 시각적으로 바뀐 것이 없으면 트랙 경로 다시 만들기를 건너뜁니다.
+OptimizeOffsetFloorEventsInfo: 전체 이벤트 목록을 반복해서 훑는 것을 피합니다.
+SkipApplyEventsOnInsertInfo: 증분 삽입/삭제 후 모든 이벤트를 다시 적용하지 않습니다. 매우 긴 채보 편집에서 가장 큰 속도 향상을 줍니다. 삽입 지점 주변 이벤트 효과는 수동 새로고침(블록 다시 선택/재생 재진입)이 필요할 수 있습니다.
+OptimizeDecorationShaderCache: 장식물 렌더링 캐시
+OptimizeDecorationShaderCacheInfo: "색상/투명도/타일/가시성이 변하지 않은 장식물의 매 프레임 머티리얼 쓰기를 건너뜁니다. 정적 장식물이 수백 개인 차트에서 효과가 큽니다. 마스크가 있는 장식물은 제외되며, 필터 장식물은 '필터 성능 최적화'에서 처리됩니다."
+EnableStaticDecorationBatching: 정적 장식물 배치 렌더링 (실험적)
+EnableStaticDecorationBatchingInfo: 정적이고 필터 없는 장식물의 개별 렌더러를 아틀라스 페이지당 하나의 배치 메시로 병합하여 draw call을 수천 개에서 몇 개로 줄입니다. 사용자 지정 완화 엔진(tween 감지 필요)을 켜야 합니다. 필터, 마스크, 타일링 또는 기본이 아닌 블렌드 모드가 있는 장식물은 기존 경로를 유지합니다. 위치가 틀리거나 쌓임 순서가 이상하면 비활성화하세요.
+HitchGuard: 끊김 방지 (실험적)
+EnableShaderWarmup: 셰이더 워밍업
+EnableShaderWarmupInfo: 레벨 로드가 끝나면 해당 레벨에서 사용하는 모든 셰이더를 몇 프레임에 걸쳐 점진적으로 워밍업하여, 이펙트나 필터가 처음 렌더링될 때의 컴파일 끊김을 제거합니다(처음 입장하는 레벨에서 가장 두드러짐). 화면 표시는 바뀌지 않습니다. 로드 직후 짧은 프레임 드롭이 보이면 끄세요.
+EnableHitchWatchdog: 끊김 진단
+EnableHitchWatchdogInfo: 프레임이 임계값을 초과할 때마다 한 줄(프레임 길이, GC 압력 변화, 메모리 스냅샷)을 기록하여 끊김의 원인을 파악하는 데 도움을 줍니다. 관찰 전용 — 게임에 간섭하지 않습니다. 필요 없을 때는 꺼두세요.
+HitchThreshold: 끊김 임계값 (ms)
+HitchThresholdInfo: 이 밀리초보다 긴 프레임은 끊김으로 기록됩니다. 기본값 33ms; 낮출수록 민감해지고, 높이면 심한 끊김만 기록합니다.
+EnableJitWarmup: JIT 워밍업
+EnableJitWarmupInfo: 게임플레이 시작 전에 자주 쓰이는 핫패스 메서드를 미리 컴파일하여, 플레이 중 각 메서드가 처음 실행될 때의 작은 끊김을 방지합니다. 고 BPM, 이벤트가 많은 차트에서 효과가 큽니다.
+NavCore: 핵심 최적화
+NavWorkflow: 로딩 및 에디터
+NavExperience: UI 및 오디오
+NavCompat: 호환성 및 수정
+NavAppearance: 테마 및 시스템
+ThemeMode: 테마 모드
+ThemeDark: 다크
+ThemeLight: 라이트
+MaterialYouSeed: Material You 시드 색상
+CustomSeedHex: 직접 입력 (Hex)
+UiScale: UI 배율
+CornerScale: 모서리 둥글기
+AnimationSpeed: 애니메이션 속도
+OpenConfigFolder: 폴더 열기
+ConfigFolderLabel: 설정 파일
+CorePillarCompression: 그래픽 및 텍스처 압축
+CorePillarEasing: 커스텀 이징 엔진
+CorePillarPlayback: 커스텀 재생 엔진
+CorePillarFerrite: 메모리 최적화 엔진
+FerriteCoreSubtitle: 통합 메모리 및 엔진 튜닝 (FerriteCore)
+PlaybackRequiresEasingNote: 커스텀 이징 엔진이 필요합니다(자동 활성화).
+PlaybackManagedNote: "활성화됨: Rust 타임라인, 가상 장식 아틀라스 및 오클루전 컬링."
+AdvancedGameplayTuning: 고급 미세 조정
+LoadingSectionTitle: 채보 및 리소스 로딩

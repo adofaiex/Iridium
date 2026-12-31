@@ -839,6 +839,9 @@ public static class IridiumLayout
         }
     }
 
+    public static GUIStyle PrimaryButton => Resolution.PrimaryButton;
+    public static GUIStyle SecondaryText => Resolution.SecondaryText;
+
     public static void EnsureTexturesAlive()
     {
         if (Resolution.Textures.Any(x => x == null))
@@ -1150,8 +1153,6 @@ public static class IridiumLayout
 
         internal static void Fill()
         {
-            if (ContainerStack[^1] != ContainerDirection.Horizontal)
-                throw new InvalidOperationException("Fill can only be used in Horizontal containers");
             GUILayout.FlexibleSpace();
         }
 
@@ -1438,6 +1439,22 @@ public static class IridiumLayout
             return newValue;
         }
 
+        internal static bool Link(string text, params object[] options)
+        {
+            var guiStyle = OffsetStyle(Resolution.ElementButton);
+            var result = GUILayout.Button(new GUIContent($"<u>{text}</u>"), guiStyle, BuildOptions(options));
+            UpdateMaxSize();
+            return result;
+        }
+
+        internal static string? TextField(string content, string? hint, int? width)
+        {
+            var options = new List<object> { GUILayout.Height(28) };
+            if (width.HasValue) options.Add(GUILayout.Width(width.Value));
+            else options.Add(GUILayout.ExpandWidth(true));
+            return TextField(content, null, options.ToArray());
+        }
+
         internal static bool Icon(
             IconStyle style = IconStyle.Information,
             params object[] options
@@ -1507,9 +1524,8 @@ public static class IridiumLayout
             _loadedColors = new Dictionary<string, Color>();
             try
             {
-                var modPath = Main.Handler?.ModPath;
-                if (modPath == null) return;
-                var path = System.IO.Path.Combine(modPath, "Resources", "ui", "Colors.iml");
+                if (Main.Handler == null) return;
+                var path = System.IO.Path.Combine(ResourceLoader.ResourcesPath, "ui", "Colors.iml");
                 if (!System.IO.File.Exists(path)) return;
                 var text = System.IO.File.ReadAllText(path);
                 var styleRegex = new System.Text.RegularExpressions.Regex(

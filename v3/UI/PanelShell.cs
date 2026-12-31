@@ -13,8 +13,8 @@ namespace Iridium.UI
     /// </summary>
     public static class PanelShell
     {
-        private const float TitleBarHeight = 40f;
-        private const float CloseButtonSize = 34f;
+        private const float TitleBarHeight = 28f;
+        private const float CloseButtonSize = 28f;
         private const float Margin = 20f;
         // Theme tokens come from the shared UGUI toolkit (UI/Layout.cs) so the window
         // chrome and the settings tree stay on the same palette.
@@ -26,6 +26,7 @@ namespace Iridium.UI
 
         private static GameObject? _root;
         private static RectTransform? _panel;
+        private static CanvasGroup? _panelCanvasGroup;
         private static RectTransform? _content;
         private static Text? _titleLabel;
         private static bool _visible;
@@ -69,7 +70,12 @@ namespace Iridium.UI
             if (_visible == visible) return;
             _visible = visible;
             _root.SetActive(visible);
-            if (!visible)
+            if (visible)
+            {
+                if (_panel != null && _panelCanvasGroup != null)
+                    PanelOpenTransition.Play(_panel, _panelCanvasGroup);
+            }
+            else
             {
                 // Persist what the user changed before the panel went away: the IMGUI
                 // path used to flush every frame, UGUI has no such frame.
@@ -104,7 +110,32 @@ namespace Iridium.UI
                 else if (!ummMode) Show();
             }
 
-            if (_visible && _root != null) LayoutPanel();
+            if (_visible && _root != null)
+            {
+                var scaler = _root.GetComponent<CanvasScaler>();
+                float wantScale = Mathf.Clamp(Iris.Iml.Md3Theme.UiScale, 0.75f, 1.5f);
+                if (scaler != null && Mathf.Abs(scaler.scaleFactor - wantScale) > 0.01f)
+                    scaler.scaleFactor = wantScale;
+                if (_panel != null)
+                {
+                    var pImg = _panel.GetComponent<Image>();
+                    if (pImg != null)
+                    {
+                        pImg.color = Iris.Iml.Md3Theme.Current.Surface;
+                        if (pImg.sprite == null || pImg.sprite.texture == null)
+                            pImg.sprite = Iris.Iml.IrisGoRenderer.RoundedSprite(20);
+                    }
+                }
+                var bdTr = _root.transform.Find("Backdrop");
+                if (bdTr != null)
+                {
+                    var bdImg = bdTr.GetComponent<Image>();
+                    if (bdImg != null) bdImg.color = Iris.Iml.Md3Theme.Current.Scrim;
+                }
+                if (_titleLabel != null)
+                    _titleLabel.color = Iris.Iml.Md3Theme.Current.OnSurface;
+                LayoutPanel();
+            }
         }
 
         /// <summary>
@@ -122,6 +153,7 @@ namespace Iridium.UI
             if (_root != null) UnityEngine.Object.Destroy(_root);
             _root = null;
             _panel = null;
+            _panelCanvasGroup = null;
             _content = null;
             _titleLabel = null;
             _visible = false;
@@ -150,11 +182,12 @@ namespace Iridium.UI
             var canvas = _root.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 32760;
+            canvas.pixelPerfect = true;
             var scaler = _root.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            // ConstantPixelSize + pixelPerfect eliminates non-integer bitmap downscaling blur
+            // (previously ScaleWithScreenSize 1920x1080 blurred text & 1px borders on 1440x900).
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            scaler.scaleFactor = Mathf.Clamp(Main.Settings?.appearance?.uiScale ?? 1.0f, 0.75f, 1.5f);
             _root.AddComponent<GraphicRaycaster>();
             EnsureEventSystem();
 
@@ -171,13 +204,12 @@ namespace Iridium.UI
             _panel = new GameObject("Window", typeof(RectTransform)).GetComponent<RectTransform>();
             _panel.SetParent(_root.transform, false);
             var panelImg = _panel.gameObject.AddComponent<Image>();
-            panelImg.color = PanelColor;
-            // Rounded window, matching the IMGUI theme (Background container radius 16).
-            // The sprite is a plain white 9-slice, so tinting keeps the theme color.
-            panelImg.sprite = Layout.Rounded(Layout.WindowRadius);
+            panelImg.color = Iris.Iml.Md3Theme.Current.Surface;
+            panelImg.sprite = Iris.Iml.IrisGoRenderer.RoundedSprite(20);
             panelImg.type = Image.Type.Sliced;
+            _panelCanvasGroup = _panel.gameObject.AddComponent<CanvasGroup>();
 
-            // Title bar
+            // Minimal top drag strip (no duplicate title — Navigation Rail owns "Iridium" + version)
             var titleBar = new GameObject("TitleBar", typeof(RectTransform));
             var titleRect = titleBar.GetComponent<RectTransform>();
             titleRect.anchorMin = new Vector2(0f, 1f);
@@ -185,41 +217,27 @@ namespace Iridium.UI
             titleRect.pivot = new Vector2(0.5f, 1f);
             titleRect.offsetMin = new Vector2(0f, -TitleBarHeight);
             titleRect.offsetMax = Vector2.zero;
-            // A RectTransform alone is not clickable: UGUI raycasts against Graphics.
-            // Without this invisible Image the title bar swallowed no pointer events and
-            // the window could not be dragged.
             var titleHit = titleBar.AddComponent<Image>();
             titleHit.color = new Color(1f, 1f, 1f, 0.001f);
             titleHit.raycastTarget = true;
             titleHit.useGUILayout = false;
             titleBar.transform.SetParent(_panel, false);
 
-            _titleLabel = new GameObject("Title", typeof(RectTransform)).AddComponent<Text>();
-            _titleLabel.text = Main.Handler?.ModId ?? "Iridium";
-            _titleLabel.font = Layout.FontFor(_titleLabel.text);
-            _titleLabel.fontSize = 18;
-            _titleLabel.color = TitleColor;
-            _titleLabel.alignment = TextAnchor.MiddleLeft;
-            _titleLabel.raycastTarget = false;
-            var titleTextRect = _titleLabel.rectTransform;
-            titleTextRect.anchorMin = Vector2.zero;
-            titleTextRect.anchorMax = Vector2.one;
-            titleTextRect.offsetMin = new Vector2(14f, 0f);
-            titleTextRect.offsetMax = new Vector2(-(CloseButtonSize + 14f), 0f);
-            _titleLabel.transform.SetParent(titleBar.transform, false);
-
             var drag = titleBar.AddComponent<PanelDragRelay>();
             drag.DragTarget = _panel;
 
             var closeGo = new GameObject("CloseButton", typeof(RectTransform));
             var closeImg = closeGo.AddComponent<Image>();
+            closeImg.sprite = Iris.Iml.IrisGoRenderer.RoundedSprite(14);
+            closeImg.type = Image.Type.Sliced;
             closeImg.color = Color.clear;
             var closeBtn = closeGo.AddComponent<Button>();
             closeBtn.targetGraphic = closeImg;
+            var onSurf = Iris.Iml.Md3Theme.Current.OnSurface;
             var closeColors = closeBtn.colors;
             closeColors.normalColor = Color.clear;
-            closeColors.highlightedColor = CloseHover;
-            closeColors.pressedColor = CloseHover;
+            closeColors.highlightedColor = new Color(onSurf.r, onSurf.g, onSurf.b, 0.10f);
+            closeColors.pressedColor = new Color(onSurf.r, onSurf.g, onSurf.b, 0.16f);
             closeBtn.colors = closeColors;
             closeBtn.onClick.AddListener(() => SetVisible(false));
             var closeRect = closeGo.GetComponent<RectTransform>();
@@ -227,14 +245,14 @@ namespace Iridium.UI
             closeRect.anchorMax = new Vector2(1f, 1f);
             closeRect.pivot = new Vector2(1f, 1f);
             closeRect.sizeDelta = new Vector2(CloseButtonSize, CloseButtonSize);
-            closeRect.anchoredPosition = new Vector2(-6f, -3f);
+            closeRect.anchoredPosition = new Vector2(-10f, -6f);
             closeGo.transform.SetParent(titleBar.transform, false);
 
             var closeLabel = new GameObject("Label", typeof(RectTransform)).AddComponent<Text>();
             closeLabel.text = "\u00d7";
             closeLabel.font = Layout.FontFor(closeLabel.text);
-            closeLabel.fontSize = 28;
-            closeLabel.color = CloseColor;
+            closeLabel.fontSize = 22;
+            closeLabel.color = Iris.Iml.Md3Theme.Current.OnSurfaceVariant;
             closeLabel.alignment = TextAnchor.MiddleCenter;
             closeLabel.raycastTarget = false;
             Stretch(closeLabel.rectTransform);
@@ -251,7 +269,7 @@ namespace Iridium.UI
             // "control" = use the child's preferred size; "forceExpand" = stretch it to
             // fill. Width must be forced (full-width rows), height must not (rows hug).
             contentLayout.childForceExpandWidth = true;
-            contentLayout.childForceExpandHeight = false;
+            contentLayout.childForceExpandHeight = true;
             contentLayout.childAlignment = TextAnchor.UpperLeft;
             contentLayout.padding = new RectOffset(0, 0, 0, 0);
             _content = contentGo.GetComponent<RectTransform>();
@@ -362,9 +380,8 @@ namespace Iridium.UI
             var le = scroll.GetComponent<LayoutElement>();
             if (le == null) return;
 
-            // Title bar + search row + tab bar + status line, approximated as a share of the
-            // window so it stays right when the window is resized or the UI is scaled.
-            float chrome = Mathf.Clamp(_panel.rect.height * 0.22f, 150f, 280f);
+            // Minimal chrome overhead: top drag strip (28px) + pill search bar + outer padding.
+            float chrome = 78f;
             float wanted = Mathf.Max(_panel.rect.height - TitleBarHeight - chrome, 240f);
             if (Mathf.Abs(le.preferredHeight - wanted) < 0.5f) return;
             le.preferredHeight = wanted;
@@ -535,8 +552,8 @@ namespace Iridium.UI
             }
         }
 
-        private const float MinWidth = 800f;
-        private const float MinHeight = 560f;
+        private const float MinWidth = 680f;
+        private const float MinHeight = 440f;
 
         /// <summary>
         /// Default (never-saved) window size in canvas units. The settings content
@@ -546,8 +563,9 @@ namespace Iridium.UI
         /// is exactly 1920×1080) the window no longer stretches to 92%×90% of the monitor —
         /// the root cause of the "first open fills the whole 4K screen" report.
         /// </summary>
-        private const float DefaultWidth = 1280f;
-        private const float DefaultHeight = 840f;
+        private const float DefaultWidth = 958f;
+        private const float DefaultHeight = 701f;
+        private const float DefaultAspect = DefaultWidth / DefaultHeight;
 
         /// <summary>
         /// Keeps the window usable: at least <see cref="KeepVisible"/> canvas units of it
@@ -619,9 +637,17 @@ namespace Iridium.UI
             _panel.pivot = new Vector2(0.5f, 0.5f);
 
             float x = 0f, y = 0f;
-            // min(screen share, design size): percentage wins on small screens, the design
-            // size wins on large ones (see DefaultWidth/DefaultHeight).
-            float w = Mathf.Min(canvasW * 0.92f, DefaultWidth), h = Mathf.Min(canvasH * 0.9f, DefaultHeight);
+            // Proportional default size matching 958x701 at 1440x900 (~78% height, 1.367 aspect),
+            // automatically scaling up or down on larger/smaller displays.
+            float h = Mathf.Clamp(canvasH * 0.78f, Mathf.Min(MinHeight, canvasH), canvasH * 0.92f);
+            float w = h * DefaultAspect;
+            if (w > canvasW * 0.92f)
+            {
+                w = canvasW * 0.92f;
+                h = w / DefaultAspect;
+            }
+            w = Mathf.Clamp(w, Mathf.Min(MinWidth, canvasW), canvasW);
+            h = Mathf.Clamp(h, Mathf.Min(MinHeight, canvasH), canvasH);
 
             if (Main.Settings != null && Main.Settings.HasWindowRect)
             {
@@ -694,6 +720,55 @@ namespace Iridium.UI
                     }
                 }
                 return eventData.position;
+            }
+        }
+
+        private sealed class PanelOpenTransition : MonoBehaviour
+        {
+            private RectTransform _target = null!;
+            private CanvasGroup _group = null!;
+            private float _elapsed;
+            private bool _playing;
+            private const float Duration = 0.18f;
+
+            public static void Play(RectTransform target, CanvasGroup group)
+            {
+                if (target == null || group == null) return;
+                var existing = target.GetComponent<PanelOpenTransition>() ?? target.gameObject.AddComponent<PanelOpenTransition>();
+                existing._target = target;
+                existing._group = group;
+                float speed = Iris.Iml.Md3Theme.AnimationSpeed;
+                if (speed <= 0.01f)
+                {
+                    group.alpha = 1f;
+                    target.localScale = Vector3.one;
+                    existing._playing = false;
+                    return;
+                }
+                existing._elapsed = 0f;
+                existing._playing = true;
+                group.alpha = 0f;
+                target.localScale = new Vector3(0.96f, 0.96f, 1f);
+            }
+
+            private void Update()
+            {
+                if (!_playing || _target == null || _group == null) return;
+                float speed = Iris.Iml.Md3Theme.AnimationSpeed;
+                float dur = speed <= 0.01f ? 0.001f : Duration / speed;
+                _elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(_elapsed / dur);
+                float e = Iris.Iml.ImlMotionState.Evaluate(Iris.Iml.Md3Easing.EmphasizedDecelerate, t);
+                _group.alpha = Mathf.Clamp01(e);
+                float s = Mathf.LerpUnclamped(0.96f, 1f, e);
+                _target.localScale = new Vector3(s, s, 1f);
+                if (t >= 1f)
+                {
+                    _group.alpha = 1f;
+                    _target.localScale = Vector3.one;
+                    _playing = false;
+                    Destroy(this);
+                }
             }
         }
     }

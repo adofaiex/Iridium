@@ -62,8 +62,9 @@ namespace Iridium.Loader
                     using var reader = new StreamReader(settingsPath);
                     return (T)(serializer.Deserialize(reader) ?? new T());
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Error($"[LoadSettings] Failed to deserialize Settings.xml: {ex}");
                     return new T();
                 }
             }

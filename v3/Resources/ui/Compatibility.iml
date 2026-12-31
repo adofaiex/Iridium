@@ -1,146 +1,159 @@
 <Iris>
-    <VBox gap="4">
-        <Text text={localize('CompatibilitySettings')} style="title" />
-        <Separator />
+    <VBox gap="14">
+        <!-- Compatible Behavior CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('CompatibleBehavior')} class="md3-section-label" />
 
-        <Text text={localize('CompatibleBehavior')} style="subtitle" />
-        <Separator />
+            <VBox class="md3-group-top" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableLegacyPauseFix')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableLegacyPauseFix')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.enableLegacyPauseFix} on-changed="OnEnableLegacyPauseFixToggled" />
+                </HBox>
+                {isInfoExpanded('EnableLegacyPauseFix') && <Text text={localize('EnableLegacyPauseFixInfo')} class="hint" />}
+            </VBox>
 
-        <HBox align="center">
-            <Text text={localize('EnableLegacyPauseFix')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EnableLegacyPauseFix')" />
-            <Fill />
-            <Switch value={settings.compatibility.enableLegacyPauseFix} on-changed="OnEnableLegacyPauseFixToggled" />
-        </HBox>
-        {isInfoExpanded('EnableLegacyPauseFix') && <Text text={localize('EnableLegacyPauseFixInfo')} style="hint" />}
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableNoFailTooEarly')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableNoFailTooEarly')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.enableNoFailTooEarly} on-changed="OnEnableNoFailTooEarlyToggled" />
+                </HBox>
+                {isInfoExpanded('EnableNoFailTooEarly') && <Text text={localize('EnableNoFailTooEarlyInfo')} class="hint" />}
+            </VBox>
 
-        <Separator />
-        <HBox align="center">
-            <Text text={localize('EnableNoFailTooEarly')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EnableNoFailTooEarly')" />
-            <Fill />
-            <Switch value={settings.compatibility.enableNoFailTooEarly} on-changed="OnEnableNoFailTooEarlyToggled" />
-        </HBox>
-        {isInfoExpanded('EnableNoFailTooEarly') && <Text text={localize('EnableNoFailTooEarlyInfo')} style="hint" />}
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('ScaleFilterSpeedWithPitch')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('ScaleFilterSpeedWithPitch')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.scaleFilterSpeedWithPitch} on-changed="OnScaleFilterSpeedWithPitchToggled" />
+                </HBox>
+                {isInfoExpanded('ScaleFilterSpeedWithPitch') && <Text text={localize('ScaleFilterSpeedWithPitchInfo')} class="hint" />}
+            </VBox>
 
-        <Separator />
-        <HBox align="center">
-            <Text text={localize('ScaleFilterSpeedWithPitch')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('ScaleFilterSpeedWithPitch')" />
-            <Fill />
-            <Switch value={settings.compatibility.scaleFilterSpeedWithPitch} on-changed="OnScaleFilterSpeedWithPitchToggled" />
-        </HBox>
-        {isInfoExpanded('ScaleFilterSpeedWithPitch') && <Text text={localize('ScaleFilterSpeedWithPitchInfo')} style="hint" />}
+            <VBox class="md3-group-bottom" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('FixCameraRelativeDrag')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('FixCameraRelativeDrag')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.fixCameraRelativeDrag} on-changed="OnFixCameraRelativeDragToggled" />
+                </HBox>
+                {isInfoExpanded('FixCameraRelativeDrag') && <Text text={localize('FixCameraRelativeDragInfo')} class="hint" />}
+            </VBox>
+        </VBox>
 
-        <Separator />
-        <HBox align="center">
-            <Text text={localize('FixCameraRelativeDrag')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('FixCameraRelativeDrag')" />
-            <Fill />
-            <Switch value={settings.compatibility.fixCameraRelativeDrag} on-changed="OnFixCameraRelativeDragToggled" />
-        </HBox>
-        {isInfoExpanded('FixCameraRelativeDrag') && <Text text={localize('FixCameraRelativeDragInfo')} style="hint" />}
+        <!-- Bug Fixes CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('BugFixes')} class="md3-section-label" />
 
-        <Separator />
-        <Text text={localize('BugFixes')} style="subtitle" />
-        <Separator />
+            <VBox class="md3-group-top" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('PortalTravelFix')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('PortalTravelFix')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.portalTravelFix} on-changed="OnPortalTravelFixToggled" />
+                </HBox>
+                {isInfoExpanded('PortalTravelFix') && <Text text={localize('PortalTravelFixInfo')} class="hint" />}
+            </VBox>
 
-        <HBox align="center">
-            <Text text={localize('PortalTravelFix')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('PortalTravelFix')" />
-            <Fill />
-            <Switch value={settings.compatibility.portalTravelFix} on-changed="OnPortalTravelFixToggled" />
-        </HBox>
-        {isInfoExpanded('PortalTravelFix') && <Text text={localize('PortalTravelFixInfo')} style="hint" />}
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('FixEditorPlayResetMistakes')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('FixEditorPlayResetMistakes')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.fixEditorPlayResetMistakes} on-changed="OnFixEditorPlayResetMistakesToggled" />
+                </HBox>
+                {isInfoExpanded('FixEditorPlayResetMistakes') && <Text text={localize('FixEditorPlayResetMistakesInfo')} class="hint" />}
+            </VBox>
 
-        <Separator />
-        <HBox align="center">
-            <Text text={localize('FixEditorPlayResetMistakes')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('FixEditorPlayResetMistakes')" />
-            <Fill />
-            <Switch value={settings.compatibility.fixEditorPlayResetMistakes} on-changed="OnFixEditorPlayResetMistakesToggled" />
-        </HBox>
-        {isInfoExpanded('FixEditorPlayResetMistakes') && <Text text={localize('FixEditorPlayResetMistakesInfo')} style="hint" />}
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('FixTurnaroundCondition')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('FixTurnaroundCondition')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.fixTurnaroundCondition} on-changed="OnFixTurnaroundConditionToggled" />
+                </HBox>
+                {isInfoExpanded('FixTurnaroundCondition') && <Text text={localize('FixTurnaroundConditionInfo')} class="hint" />}
+            </VBox>
 
-        <Separator />
-        <HBox align="center">
-            <Text text={localize('FixTurnaroundCondition')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('FixTurnaroundCondition')" />
-            <Fill />
-            <Switch value={settings.compatibility.fixTurnaroundCondition} on-changed="OnFixTurnaroundConditionToggled" />
-        </HBox>
-        {isInfoExpanded('FixTurnaroundCondition') && <Text text={localize('FixTurnaroundConditionInfo')} style="hint" />}
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('FixJudgeRotation')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('FixJudgeRotation')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.fixJudgeRotation} on-changed="OnFixJudgeRotationToggled" />
+                </HBox>
+                {isInfoExpanded('FixJudgeRotation') && <Text text={localize('FixJudgeRotationInfo')} class="hint" />}
+            </VBox>
 
-        <Separator />
-        <HBox align="center">
-            <Text text={localize('FixJudgeRotation')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('FixJudgeRotation')" />
-            <Fill />
-            <Switch value={settings.compatibility.fixJudgeRotation} on-changed="OnFixJudgeRotationToggled" />
-        </HBox>
-        {isInfoExpanded('FixJudgeRotation') && <Text text={localize('FixJudgeRotationInfo')} style="hint" />}
+            <VBox class={settings.compatibility.supportsDecorationPlaceholderTreeFix ? 'md3-group-mid' : 'md3-group-bottom'} gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('FixCoopPauseLock')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('FixCoopPauseLock')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.fixCoopPauseLock} on-changed="OnFixCoopPauseLockToggled" />
+                </HBox>
+                {isInfoExpanded('FixCoopPauseLock') && <Text text={localize('FixCoopPauseLockInfo')} class="hint" />}
+            </VBox>
 
-        <Separator />
-        <HBox align="center">
-            <Text text={localize('FixCoopPauseLock')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('FixCoopPauseLock')" />
-            <Fill />
-            <Switch value={settings.compatibility.fixCoopPauseLock} on-changed="OnFixCoopPauseLockToggled" />
-        </HBox>
-        {isInfoExpanded('FixCoopPauseLock') && <Text text={localize('FixCoopPauseLockInfo')} style="hint" />}
+            {settings.compatibility.supportsDecorationPlaceholderTreeFix && <VBox class="md3-group-bottom" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('FixDecorationPlaceholderTree')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('FixDecorationPlaceholderTree')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.fixDecorationPlaceholderTree} on-changed="OnFixDecorationPlaceholderTreeToggled" />
+                </HBox>
+                {isInfoExpanded('FixDecorationPlaceholderTree') && <Text text={localize('FixDecorationPlaceholderTreeInfo')} class="hint" />}
+            </VBox>}
+        </VBox>
 
-        {settings.compatibility.supportsDecorationPlaceholderTreeFix && <>
-            <Separator />
-            <HBox align="center">
-                <Text text={localize('FixDecorationPlaceholderTree')} style="label" />
-                <Icon type="information" on-click="OnInfoToggle('FixDecorationPlaceholderTree')" />
-                <Fill />
-                <Switch value={settings.compatibility.fixDecorationPlaceholderTree} on-changed="OnFixDecorationPlaceholderTreeToggled" />
-            </HBox>
-            {isInfoExpanded('FixDecorationPlaceholderTree') && <Text text={localize('FixDecorationPlaceholderTreeInfo')} style="hint" />}
-        </>}
+        <!-- Legacy Level Behavior CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('LegacyLevelBehavior')} class="md3-section-label" />
+            <VBox class="md3-group-single" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('ForceAngleData')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('ForceAngleData')" />
+                    <Fill />
+                    <Switch value={settings.compatibility.forceAngleData} on-changed="OnForceAngleDataToggled" />
+                </HBox>
+                {isInfoExpanded('ForceAngleData') && <Text text={localize('ForceAngleDataInfo')} class="hint" />}
+            </VBox>
+        </VBox>
 
-        <Separator />
-        <Text text={localize('LegacyLevelBehavior')} style="subtitle" />
-        <Separator />
+        <!-- Patch Mode CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('PatchMode')} class="md3-section-label" />
+            <VBox class="md3-group-single" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('UseILPatch')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('UseILPatch')" />
+                    <Fill />
+                    <Switch value={settings.patchMode.useILPatch} on-changed="OnUseILPatchToggled" />
+                </HBox>
+                {isInfoExpanded('UseILPatch') && <Text text={localize('UseILPatchInfo')} class="hint" />}
+            </VBox>
+        </VBox>
 
-        <HBox align="center">
-            <Text text={localize('ForceAngleData')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('ForceAngleData')" />
-            <Fill />
-            <Switch value={settings.compatibility.forceAngleData} on-changed="OnForceAngleDataToggled" />
-        </HBox>
-        {isInfoExpanded('ForceAngleData') && <Text text={localize('ForceAngleDataInfo')} style="hint" />}
-
-        <Separator />
-        <Text text={localize('PatchMode')} style="subtitle" />
-        <Separator />
-
-        <HBox align="center">
-            <Text text={localize('UseILPatch')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('UseILPatch')" />
-            <Fill />
-            <Switch value={settings.patchMode.useILPatch} on-changed="OnUseILPatchToggled" />
-        </HBox>
-        {isInfoExpanded('UseILPatch') && <Text text={localize('UseILPatchInfo')} style="hint" />}
-
-        <Separator />
-        <Text text={localize('ThirdPartyMods')} style="subtitle" />
-        <Separator />
-
-        <HBox align="center">
-            <Text text={localize('IgnoreRequiredMods')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('IgnoreRequiredMods')" />
-            <Fill />
-            <Checkbox value={settings.compatibility.ignoreRequiredMods} on-changed="OnIgnoreRequiredModsToggled" />
-        </HBox>
-        {isInfoExpanded('IgnoreRequiredMods') && <Text text={localize('IgnoreRequiredModsInfo')} style="hint" />}
-
-        {settings.compatibility.ignoreRequiredMods && <>
-            <HBox gap="8">
-                <Icon type="warning" />
-                <Text text={localize('IgnoreRequiredModsWarning')} style="secondary" />
-            </HBox>
-        </>}
+        <!-- Third Party Mods CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('ThirdPartyMods')} class="md3-section-label" />
+            <VBox class="md3-group-single" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={localize('IgnoreRequiredMods')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('IgnoreRequiredMods')" />
+                    <Fill />
+                    <Checkbox value={settings.compatibility.ignoreRequiredMods} on-changed="OnIgnoreRequiredModsToggled" />
+                </HBox>
+                {isInfoExpanded('IgnoreRequiredMods') && <Text text={localize('IgnoreRequiredModsInfo')} class="hint" />}
+                {settings.compatibility.ignoreRequiredMods && <HBox class="md3-warning-banner" align="center" gap="8">
+                    <Icon type="warning" size="16" color="var(--md-sys-color-on-error-container)" />
+                    <Text text={localize('IgnoreRequiredModsWarning')} class="md3-warning-text" />
+                </HBox>}
+            </VBox>
+        </VBox>
     </VBox>
 </Iris>

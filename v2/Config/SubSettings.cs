@@ -112,6 +112,12 @@ namespace Iridium.Config
     public class UISettings
     {
         public bool removeNews = false;
+        public bool windowRectSaved = false;
+        public float windowX = 0f;
+        public float windowY = 0f;
+        public float windowWidth = 0f;
+        public float windowHeight = 0f;
+        public string uiImplementation = "panel";
         public bool hideBetaWatermark = false;
         public bool moveAutoplayText = false;
         public float autoplayTextX = 0f;
@@ -341,5 +347,17 @@ namespace Iridium.Config
     public class AsyncInputSettings
     {
         public bool enableAIO = false;
+    }
+
+    /// <summary>Material Design 3 / Material You visual &amp; motion settings shared across all UI surfaces.</summary>
+    public class AppearanceSettings
+    {
+        public string themeMode = "dark";          // "dark" | "light"
+        public string seedColor = "#6750A4";       // Material You seed hex
+        public float uiScale = 0.95f;              // 0.75 - 1.5
+        public float cornerScale = 1.0f;           // 0.0 - 1.5
+        public float animationSpeed = 1.0f;        // 0.0 (off) - 2.0
+        [System.Xml.Serialization.XmlIgnore]
+        public System.Collections.Generic.Dictionary<string, string> customColors = new();
     }
 }

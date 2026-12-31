@@ -1,0 +1,94 @@
+<Iris>
+    <VBox gap="14">
+        <!-- Material You Appearance CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('NavAppearance')} class="md3-section-label" />
+            <VBox class="md3-group-top" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={localize('ThemeMode')} class="label" />
+                    <Fill />
+                    <Text text={settings.appearance.themeMode == 'light' ? localize('ThemeLight') : localize('ThemeDark')} class="text-secondary" />
+                    <Switch value={settings.appearance.themeMode == 'light'} on-changed="OnThemeModeToggled" />
+                </HBox>
+            </VBox>
+
+            <VBox class="md3-group-mid" gap="8">
+                <Text text={localize('MaterialYouSeed')} class="label" />
+                <HBox gap="6">
+                    <Button text="Lavender" icon={isSeedActive('#6750A4') ? 'check' : ''} class={isSeedActive('#6750A4') ? 'md3-chip-active' : 'md3-chip'} on-click="OnSeedColorClick('#6750A4')" />
+                    <Button text="Sakura" icon={isSeedActive('#D973A5') ? 'check' : ''} class={isSeedActive('#D973A5') ? 'md3-chip-active' : 'md3-chip'} on-click="OnSeedColorClick('#D973A5')" />
+                    <Button text="Ocean" icon={isSeedActive('#006A6A') ? 'check' : ''} class={isSeedActive('#006A6A') ? 'md3-chip-active' : 'md3-chip'} on-click="OnSeedColorClick('#006A6A')" />
+                    <Button text="Sage" icon={isSeedActive('#386A20') ? 'check' : ''} class={isSeedActive('#386A20') ? 'md3-chip-active' : 'md3-chip'} on-click="OnSeedColorClick('#386A20')" />
+                    <Button text="Amber" icon={isSeedActive('#8B5000') ? 'check' : ''} class={isSeedActive('#8B5000') ? 'md3-chip-active' : 'md3-chip'} on-click="OnSeedColorClick('#8B5000')" />
+                    <Button text="Crimson" icon={isSeedActive('#B3261E') ? 'check' : ''} class={isSeedActive('#B3261E') ? 'md3-chip-active' : 'md3-chip'} on-click="OnSeedColorClick('#B3261E')" />
+                </HBox>
+                <HBox align="center" gap="8">
+                    <Text text={localize('CustomSeedHex')} class="text-secondary" />
+                    <TextField value={settings.appearance.seedColor} on-changed="OnSeedColorChanged" hint="#6750A4" width="140" />
+                </HBox>
+            </VBox>
+
+            <VBox class="md3-group-bottom" gap="8">
+                <HBox align="center" gap="8">
+                    <Text text={localize('UiScale')} class="label" />
+                    <Fill />
+                    <Slider value={settings.appearance.uiScale} min="0.75" max="1.5" step="0.05" showValue="true" on-changed="OnUiScaleChanged" />
+                </HBox>
+                <HBox align="center" gap="8">
+                    <Text text={localize('CornerScale')} class="label" />
+                    <Fill />
+                    <Slider value={settings.appearance.cornerScale} min="0" max="1.5" step="0.1" showValue="true" on-changed="OnCornerScaleChanged" />
+                </HBox>
+                <HBox align="center" gap="8">
+                    <Text text={localize('AnimationSpeed')} class="label" />
+                    <Fill />
+                    <Slider value={settings.appearance.animationSpeed} min="0" max="2" step="0.1" showValue="true" on-changed="OnAnimationSpeedChanged" />
+                </HBox>
+            </VBox>
+        </VBox>
+
+        <!-- UI Backend & Language CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('Language')} class="md3-section-label" />
+            <VBox class="md3-group-top" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={localize('Language')} class="label" />
+                    <Fill />
+                    <Dropdown value={settings.language} items={getLanguages()} on-changed="OnLanguageClick" />
+                </HBox>
+            </VBox>
+            <VBox class="md3-group-mid" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={localize('UiImplementation')} class="label" />
+                    <Fill />
+                    <HBox gap="2">
+                        <Button text={localize('UiImplementationPanel')} icon={settings.uiImplementation == 'panel' ? 'check' : ''} class={settings.uiImplementation == 'panel' ? 'md3-seg-left-active' : 'md3-seg-left'} on-click="OnUiImplementationClick('panel')" />
+                        <Button text={localize('UiImplementationUmm')} icon={settings.uiImplementation == 'umm' ? 'check' : ''} class={settings.uiImplementation == 'umm' ? 'md3-seg-right-active' : 'md3-seg-right'} on-click="OnUiImplementationClick('umm')" />
+                    </HBox>
+                </HBox>
+                {settings.uiImplementationPending && <Text text={localize('UiImplementationPending')} class="hint" />}
+            </VBox>
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('PanelToggleHotkey')} class="label" />
+                    <Fill />
+                    <Button text={getPanelHotkey()} class="md3-tonal" on-click="OnBindPanelHotkey" />
+                </HBox>
+            </VBox>
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('ConfigFolderLabel')} class="label" />
+                    <Fill />
+                    <Button text={localize('OpenConfigFolder')} class="md3-tonal" on-click="OnOpenConfigFolder" />
+                </HBox>
+            </VBox>
+            <VBox class="md3-group-bottom" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('TutorialHint')} class="text-secondary" />
+                    <Fill />
+                    <Link text="learn.modrift.org/mods/iridium" url="https://learn.modrift.org/mods/iridium" />
+                </HBox>
+            </VBox>
+        </VBox>
+    </VBox>
+</Iris>

@@ -22,6 +22,7 @@ namespace Iridium
         public bool firstRun = true;
         public string? lastVersion = null;
         public string? lastUpgradeMessageSeen_106_beta5 = null;
+        public string? lastUpgradeMessageSeen_2_1_3_snapshot2 = null;
 
         public OptimizerSettings optimizer = new();
         public UISettings ui = new();
@@ -33,6 +34,7 @@ namespace Iridium
         public PatchModeSettings patchMode = new();
         public EditorShortcutSettings editorShortcuts = new();
         public AsyncInputSettings asyncInput = new();
+        public AppearanceSettings appearance = new();
 
         // 无内置管理器界面的加载器（MelonLoader / BepInEx）用它打开或关闭设置面板。
         public string panelToggleHotkey = "Ctrl+F9";
@@ -90,7 +92,7 @@ namespace Iridium
 
         public bool IsUmmPageVisible => Time.frameCount - _ummPageLastFrame <= 1;
 
-        private string _currentTab = "general";
+        private string _currentTab = "core";
         public string currentTab => _currentTab;
 
         // Optimizer 子 Tab（basics/gameplay/fx/advanced），与 currentTab 同构
@@ -173,11 +175,15 @@ namespace Iridium
 
         private static string TabDisplayNameKey(string tab) => tab switch
         {
-            "general" => "GeneralSettings",
-            "optimizer" => "OptimizerSettings",
-            "editor" => "EditorSettings",
-            "compatibility" => "CompatibilitySettings",
-            "audio" => "AudioSettings",
+            "core" => "NavCore",
+            "workflow" => "NavWorkflow",
+            "experience" => "NavExperience",
+            "appearance" => "NavAppearance",
+            "general" => "NavExperience",
+            "optimizer" => "NavCore",
+            "editor" => "NavWorkflow",
+            "compatibility" => "NavCompat",
+            "audio" => "NavExperience",
             _ => tab,
         };
 
@@ -198,13 +204,17 @@ namespace Iridium
                 if (entry.LabelKey != labelKey)
                     continue;
 
-                _currentTab = entry.Tab;
+                _currentTab = entry.Tab switch
+                {
+                    "optimizer" => "core",
+                    "editor" => "workflow",
+                    "general" => "experience",
+                    "audio" => "experience",
+                    _ => entry.Tab
+                };
                 if (entry.SubTab != null)
                     _optimizerSubTab = entry.SubTab;
 
-                // 跳转目标在 optimizer 内时必须确保总开关已开，
-                // 否则子页整体不渲染（Optimizer.iml 壳的 enableOptimizer 门控），
-                // 表现为跳转后页面空白。
                 if (entry.Tab == "optimizer" && !optimizer.enableOptimizer)
                 {
                     optimizer.enableOptimizer = true;
@@ -213,11 +223,9 @@ namespace Iridium
                     AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 }
 
-                // 精准定位：展开目标子页的全部折叠区块（不知道选项属于哪个
-                // 区块，全展开保证可见；用户收起后不会再次自动展开）
                 if (entry.Tab == "optimizer")
                 {
-                    foreach (string s in new[] { "image", "rendering", "easing", "particle", "scene", "loading", "tween", "extreme", "memory", "advancedMemory", "hitchGuard" })
+                    foreach (string s in new[] { "image", "rendering", "easing", "particle", "scene", "loading", "tween", "extreme", "memory", "advancedMemory", "hitchGuard", "microTuning" })
                         _sectionExpanded[s] = true;
                 }
 
@@ -264,6 +272,7 @@ namespace Iridium
         public bool expandTweenOpts => IsSectionExpanded("tween");
         public bool expandExtremeOpts => IsSectionExpanded("extreme");
         public bool expandMemoryOpts => IsSectionExpanded("memory");
+        public bool expandMicroTuning => IsSectionExpanded("microTuning");
         public bool expandAdvancedMemoryOpts => IsSectionExpanded("advancedMemory");
         public bool expandHitchGuardOpts => IsSectionExpanded("hitchGuard");
 
@@ -289,6 +298,7 @@ namespace Iridium
             return (IsSectionExpanded(key) ? "▾ " : "▸ ") + Localization.Get(labelKey);
         }
         private Vector2 _contentScrollPosition = Vector2.zero;
+        private DateTime _versionCopiedUntil = DateTime.MinValue;
         private SizesGroup.Holder _sizesHolder = new();
 
         private int _compatFlashMode = -1;
@@ -371,9 +381,9 @@ namespace Iridium
             _renderer.OnHandlerInvoked = () => _renderer.MarkDirty();
             _renderer.Visible = true;
 
-            string imlPath = System.IO.Path.Combine(
-                Main.Handler?.ModPath ?? "",
-                "Resources", "ui", "Settings.iml");
+            string imlPath = Main.Handler != null
+                ? System.IO.Path.Combine(ResourceLoader.ResourcesPath, "ui", "Settings.iml")
+                : System.IO.Path.Combine("", "resources", "ui", "Settings.iml");
             if (!System.IO.File.Exists(imlPath))
             {
                 Main.Logger?.Error($"[Settings] IML file not found: {imlPath}");
@@ -427,7 +437,82 @@ namespace Iridium
                 return "";
             });
 
-            Target.RegisterFunction("getVersion", args => VersionManager.GetFullVersionString());
+            Target.RegisterFunction("getVersion", args =>
+                DateTime.UtcNow < _versionCopiedUntil
+                    ? "✓ " + Localization.Get("VersionCopied")
+                    : VersionManager.GetDisplayVersionString());
+            Target.RegisterFunction("isVersionCopied", args => DateTime.UtcNow < _versionCopiedUntil);
+            Target.RegisterHandler("OnCopyVersion", () =>
+            {
+                try { GUIUtility.systemCopyBuffer = VersionManager.GetFullVersionString(); }
+                catch { }
+                _versionCopiedUntil = DateTime.UtcNow.AddSeconds(1.8);
+            });
+            Target.RegisterFunction("getSavedVramText", args =>
+                Iridium.Patches.Optimizer.OptimizerShared.savedVRAM_MB > 0.1f
+                    ? Localization.Get("SavedMemoryMsg", Iridium.Patches.Optimizer.OptimizerShared.savedVRAM_MB.ToString("F2"))
+                    : Localization.Get("CompressImageInfo"));
+            Target.RegisterFunction("isSeedActive", args =>
+                args.Length > 0 && args[0] is string hex
+                && string.Equals(appearance.seedColor, hex, StringComparison.OrdinalIgnoreCase));
+            RegisterTargetHandler<string>("OnThemeModeClick", mode =>
+            {
+                appearance.themeMode = string.Equals(mode, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
+                ApplyAppearanceLive();
+            });
+            RegisterTargetHandler<bool>("OnThemeModeToggled", isLight =>
+            {
+                appearance.themeMode = isLight ? "light" : "dark";
+                ApplyAppearanceLive();
+            });
+            RegisterTargetHandler<string>("OnSeedColorClick", hex =>
+            {
+                if (string.IsNullOrWhiteSpace(hex)) return;
+                appearance.seedColor = hex.Trim().ToUpperInvariant();
+                ApplyAppearanceLive();
+            });
+            Target.RegisterHandler("OnSeedColorChanged", obj =>
+            {
+                string raw = obj as string ?? "";
+                if (string.IsNullOrWhiteSpace(raw)) return;
+                if (!raw.StartsWith("#")) raw = "#" + raw;
+                if (raw.Length >= 7 && ColorUtility.TryParseHtmlString(raw, out _))
+                {
+                    appearance.seedColor = raw.ToUpperInvariant();
+                    ApplyAppearanceLive();
+                }
+            });
+            Target.RegisterHandler("OnUiScaleChanged", obj =>
+            {
+                float v = obj is float f ? f : (obj is double d ? (float)d : appearance.uiScale);
+                appearance.uiScale = Mathf.Clamp(v, 0.75f, 1.5f);
+                ApplyAppearanceLive();
+            });
+            Target.RegisterHandler("OnCornerScaleChanged", obj =>
+            {
+                float v = obj is float f ? f : (obj is double d ? (float)d : appearance.cornerScale);
+                appearance.cornerScale = Mathf.Clamp(v, 0f, 1.5f);
+                ApplyAppearanceLive();
+            });
+            Target.RegisterHandler("OnAnimationSpeedChanged", obj =>
+            {
+                float v = obj is float f ? f : (obj is double d ? (float)d : appearance.animationSpeed);
+                appearance.animationSpeed = Mathf.Clamp(v, 0f, 2f);
+                ApplyAppearanceLive();
+            });
+            Target.RegisterHandler("OnOpenConfigFolder", () =>
+            {
+                try
+                {
+                    if (Main.Handler != null)
+                    {
+                        string dir = IridiumConfigStore.GetConfigDir(Main.Handler.ModPath);
+                        System.IO.Directory.CreateDirectory(dir);
+                        Application.OpenURL("file://" + dir.Replace('\\', '/'));
+                    }
+                }
+                catch (Exception ex) { Main.Logger?.Warning($"[Config] Failed to open config dir: {ex.Message}"); }
+            });
             Target.RegisterFunction("getAsyncStatus", args =>
                 AsyncPatchManager.IsProcessing ? "⏳ " + Localization.Get("AsyncPatchProcessing") : "");
             Target.RegisterFunction("getLanguages", args =>
@@ -948,11 +1033,17 @@ namespace Iridium
             {
                 bool value = obj is bool b ? b : false;
                 optimizer.enableCustomPlaybackEngine = value;
+                if (value && !optimizer.enableCustomEasingEngine)
+                {
+                    // Custom Playback Engine requires Custom Easing Engine.
+                    optimizer.enableCustomEasingEngine = true;
+                }
                 bool appliedNow = Iridium.Playback.PlaybackSessionManager.NotifyToggle(value);
                 if (!appliedNow)
                     Iridium.UI.VRAMNotificationUI.Show(Localization.Get("CustomPlaybackPendingReloadMsg"));
                 AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 Save();
+                _renderer?.MarkDirty();
             });
 
             Target.RegisterHandler("OnOptimizeDeathResetToggled", (obj) =>
@@ -1896,9 +1987,9 @@ namespace Iridium
             {
                 IridiumLayout.EnsureTexturesAlive();
                 InitializeGuiRenderer();
-                _guiRenderer!.Render(System.IO.Path.Combine(
-                    Main.Handler?.ModPath ?? "",
-                    "Resources", "ui", "Settings.iml"));
+                _guiRenderer!.Render(Main.Handler != null
+                    ? System.IO.Path.Combine(ResourceLoader.ResourcesPath, "ui", "Settings.iml")
+                    : System.IO.Path.Combine("", "resources", "ui", "Settings.iml"));
             }
             catch (Exception ex)
             {
@@ -2227,9 +2318,23 @@ namespace Iridium
             _ => false,
         };
 
+        public void ApplyAppearanceLive()
+        {
+            Md3Theme.Apply(
+                appearance.themeMode,
+                appearance.seedColor,
+                appearance.uiScale,
+                appearance.cornerScale,
+                appearance.animationSpeed,
+                appearance.customColors);
+            Save();
+            _renderer?.MarkDirty();
+        }
+
         public void Save()
         {
-            Main.Handler?.SaveSettings(this);
+            if (Main.Handler != null)
+                IridiumConfigStore.Save(Main.Handler.ModPath, this);
         }
 
         // ---- Window geometry persistence (used by Iridium.UI.PanelShell) ----
@@ -2279,7 +2384,7 @@ namespace Iridium
             ParseHotkey(settings.panelToggleHotkey, out int key, out _);
             if (key != 0) return;
             settings.panelToggleHotkey = "Ctrl+F9";
-            Main.Handler?.SaveSettings(settings);
+            settings.Save();
         }
 
         /// <summary>
@@ -2295,7 +2400,7 @@ namespace Iridium
                 && settings.ui.uiImplementation != UiImplementationPanel)
             {
                 settings.ui.uiImplementation = UiImplementationPanel;
-                Main.Handler?.SaveSettings(settings);
+                settings.Save();
             }
 
             settings.LatchUiImplementation();
@@ -2318,7 +2423,7 @@ namespace Iridium
             if (hasConflict)
             {
                 settings.optimizer.enableCustomEasingEngine = false;
-                Main.Handler?.SaveSettings(settings);
+                settings.Save();
                 Main.Logger?.Warning(Localization.Get("CustomEasingEngineConflictDetected"));
             }
         }

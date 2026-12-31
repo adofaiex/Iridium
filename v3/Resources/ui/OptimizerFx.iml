@@ -6,16 +6,7 @@
         </Style>
     </Resources>
     <VBox gap="4">
-        <!-- 特效与动画：缓动引擎（主开关）→ DOTween → 粒子，树形从属 -->
-        <HBox align="center">
-            <Text text={optLabel('EnableCustomEasingEngine')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EnableCustomEasingEngine')" />
-            <Fill />
-            <Switch value={settings.optimizer.enableCustomEasingEngine} on-changed="OnCustomEasingEngineToggled" />
-        </HBox>
-        {isInfoExpanded('EnableCustomEasingEngine') && <Text text={localize('EnableCustomEasingEngineInfo')} style="hint" />}
-
-        <Separator />
+        <!-- 特效与动画：滤镜 → DOTween → 粒子 -->
         <HBox align="center">
             <Text text={optLabel('OptimizeFilters')} style="label" />
             <Icon type="information" on-click="OnInfoToggle('OptimizeFilters')" />

@@ -1,0 +1,191 @@
+<Iris>
+    <VBox gap="14">
+        <!-- UI Behavior CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('UIBehavior')} class="md3-section-label" />
+
+            <VBox class="md3-group-top" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('RemoveNews')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('RemoveNews')" />
+                    <Fill />
+                    <Switch value={settings.ui.removeNews} on-changed="OnRemoveNewsToggled" />
+                </HBox>
+                {isInfoExpanded('RemoveNews') && <Text text={localize('RemoveNewsInfo')} class="hint" />}
+            </VBox>
+
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('HideBetaWatermark')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('HideBetaWatermark')" />
+                    <Fill />
+                    <Switch value={settings.ui.hideBetaWatermark} on-changed="OnHideBetaWatermarkToggled" />
+                </HBox>
+                {isInfoExpanded('HideBetaWatermark') && <Text text={localize('HideBetaWatermarkInfo')} class="hint" />}
+            </VBox>
+
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('ForceDifficultyUI')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('ForceDifficultyUI')" />
+                    <Fill />
+                    <Checkbox value={settings.ui.forceDifficultyUI} on-changed="OnForceDifficultyUIToggled" />
+                </HBox>
+                {isInfoExpanded('ForceDifficultyUI') && <Text text={localize('ForceDifficultyUIInfo')} class="hint" />}
+            </VBox>
+
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('AlwaysCountdown')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('AlwaysCountdown')" />
+                    <Fill />
+                    <Switch value={settings.ui.alwaysCountdown} on-changed="OnAlwaysCountdownToggled" />
+                </HBox>
+                {isInfoExpanded('AlwaysCountdown') && <Text text={localize('AlwaysCountdownInfo')} class="hint" />}
+            </VBox>
+
+            <VBox class="md3-group-mid" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnablePausePlanetTrail')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnablePausePlanetTrail')" />
+                    <Fill />
+                    <Switch value={settings.ui.enablePausePlanetTrail} on-changed="OnEnablePausePlanetTrailToggled" />
+                </HBox>
+                {isInfoExpanded('EnablePausePlanetTrail') && <Text text={localize('EnablePausePlanetTrailInfo')} class="hint" />}
+            </VBox>
+
+            <VBox class="md3-group-bottom" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableCircleArc')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableCircleArc')" />
+                    <Fill />
+                    <Switch value={settings.ui.enableCircleArc} on-changed="OnEnableCircleArcToggled" />
+                </HBox>
+                {isInfoExpanded('EnableCircleArc') && <Text text={localize('EnableCircleArcInfo')} class="hint" />}
+                {settings.ui.enableCircleArc && <>
+                    <HBox align="center" class="indent" gap="8">
+                        <Text text={localize('CircleArcMinAngle')} class="label" />
+                        <Fill />
+                        <Slider value={settings.ui.circleArcMinAngle} min="0" max="180" step="1" showValue="true" on-changed="OnCircleArcMinAngleChanged" />
+                    </HBox>
+                    <HBox align="center" class="indent" gap="8">
+                        <Text text={localize('CircleArcMaxAngle')} class="label" />
+                        <Fill />
+                        <Slider value={settings.ui.circleArcMaxAngle} min="0" max="180" step="1" showValue="true" on-changed="OnCircleArcMaxAngleChanged" />
+                    </HBox>
+                </>}
+            </VBox>
+        </VBox>
+
+        <!-- Autoplay Display CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('AutoplayDisplay')} class="md3-section-label" />
+
+            <VBox class="md3-group-single" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={localize('MoveAutoplayText')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('MoveAutoplayText')" />
+                    <Fill />
+                    <Switch value={settings.ui.moveAutoplayText} on-changed="OnMoveAutoplayTextToggled" />
+                </HBox>
+                {isInfoExpanded('MoveAutoplayText') && <Text text={localize('MoveAutoplayTextInfo')} class="hint" />}
+
+                {settings.ui.moveAutoplayText && <>
+                    <HBox align="center" class="indent" gap="8">
+                        <Text text="X:" class="label" />
+                        <Slider value={settings.ui.autoplayTextX} min="-500" max="500" showValue="true" on-changed="OnAutoplayTextXChanged" />
+                    </HBox>
+                    <HBox align="center" class="indent" gap="8">
+                        <Text text="Y:" class="label" />
+                        <Slider value={settings.ui.autoplayTextY} min="-300" max="300" showValue="true" on-changed="OnAutoplayTextYChanged" />
+                    </HBox>
+                </>}
+            </VBox>
+        </VBox>
+
+        <!-- Judge Text Settings CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('JudgeTextSettings')} class="md3-section-label" />
+
+            <VBox class="md3-group-single" gap="8">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableJudgeTextCustomization')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableJudgeTextCustomization')" />
+                    <Fill />
+                    <Switch value={settings.judgeText.enableJudgeTextCustomization} on-changed="OnJudgeTextCustomizationToggled" />
+                </HBox>
+                {isInfoExpanded('EnableJudgeTextCustomization') && <Text text={localize('EnableJudgeTextCustomizationInfo')} class="hint" />}
+
+                {settings.judgeText.enableJudgeTextCustomization && <>
+                    <Separator />
+                    <HBox align="center" gap="8">
+                        <Text text={localize('ShowAsOffset')} class="label" />
+                        <Fill />
+                        <Switch value={settings.judgeText.showAsOffset} on-changed="OnShowAsOffsetToggled" />
+                    </HBox>
+                    {!settings.judgeText.showAsOffset && <>
+                    <Text text={localize('CustomJudgeText')} class="label" />
+                    <Text text={localize('JudgeTextOffsetHint')} class="hint" />
+
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_TooEarly')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.tooEarly} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_VeryEarly')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.veryEarly} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_EarlyPerfect')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.earlyPerfect} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_Perfect')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.perfect} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_LatePerfect')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.latePerfect} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_VeryLate')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.veryLate} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_TooLate')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.tooLate} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_Multipress')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.multipress} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_FailMiss')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.failMiss} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+                    <HBox align="center" gap="8">
+                        <Text text={localize('JudgeText_FailOverload')} class="label" />
+                        <Fill />
+                        <TextField value={settings.judgeText.failOverload} on-text-submit="OnJudgeTextChanged" />
+                    </HBox>
+
+                    </>}
+                    <HBox gap="6">
+                        <Button text={localize('ResetJudgeText')} class="md3-tonal" on-click="OnResetJudgeText" />
+                        <Button text={localize('ConvertJudgeTextToOffset')} class="md3-tonal" on-click="OnConvertJudgeTextToOffset" />
+                    </HBox>
+                </>}
+            </VBox>
+        </VBox>
+    </VBox>
+</Iris>
+

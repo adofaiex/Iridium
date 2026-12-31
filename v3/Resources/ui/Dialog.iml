@@ -2,30 +2,30 @@
     <Resources>
         <Reference path="@Colors.iml" />
 
-        <!-- Modal dialog style — used by first-run / upgrade notices.
-             Colors (bg-default, primary, element, text-title, ...) come from
-             @Colors.iml; layout-only styles live here. -->
         <Style name="dialog" on=".dialog">
-            <Setter property="padding" value="16,16,16,16" />
-            <Setter property="radius" value="16" />
+            <Setter property="background" value="var(--md-sys-color-surface-container-high)" />
+            <Setter property="padding" value="24,24,20,24" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-extra-large)" />
         </Style>
         <Style name="title" on=".title">
-            <Setter property="fontSize" value="24" />
+            <Setter property="fontSize" value="22" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
         </Style>
         <Style name="normal" on=".normal">
-            <Setter property="fontSize" value="12" />
+            <Setter property="fontSize" value="14" />
+            <Setter property="color" value="var(--md-sys-color-on-surface-variant)" />
         </Style>
     </Resources>
 
-    <VBox class="dialog bg-default" width={dlgWidth} height={dlgHeight}>
-        <HBox gap="8">
+    <!-- Material Design 3 Basic Dialog -->
+    <VBox class="dialog" width={dlgWidth} height={dlgHeight} gap="12">
+        <HBox gap="10" align="center">
             <If condition="{showIcon}">
-                <Icon type={iconType} />
+                <Icon type={iconType} size="22" />
             </If>
-            <Text text={title} class="title text-title" />
+            <Text text={title} class="title" />
         </HBox>
-        <Spacer height="10" />
-        <Text text={message} class="normal text-normal" />
+        <Text text={message} class="normal" />
         <Fill />
         <HBox gap="8">
             <Fill />

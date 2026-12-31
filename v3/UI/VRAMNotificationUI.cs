@@ -88,6 +88,7 @@ namespace Iridium.UI
             // The cached Text is invalidated by an external _SetContent/Rebuild and by child
             // reordering between rebuilds, so resolve it fresh each update (one GetChild + Find).
             _instance._SetMessageText(message);
+            _instance._SetProgress(TryParseProgress(message));
         }
 
         /// <summary>
@@ -172,7 +173,10 @@ namespace Iridium.UI
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 32766;
-            canvasGo.AddComponent<CanvasScaler>();
+            canvas.pixelPerfect = true;
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            scaler.scaleFactor = Mathf.Clamp(Iris.Iml.Md3Theme.UiScale, 0.75f, 1.5f);
             InstanceRaycaster = canvasGo.AddComponent<GraphicRaycaster>();
 
             // Anchor at index 0: RebuildUI keeps it and destroys everything else, so a
@@ -186,9 +190,9 @@ namespace Iridium.UI
                 RootObject = canvasGo,
             };
 
-            string imlPath = Path.Combine(
-                Main.Handler?.ModPath ?? "",
-                "Resources", "ui", "VRAMNotification.iml");
+            string imlPath = Main.Handler != null
+                ? Path.Combine(ResourceLoader.ResourcesPath, "ui", "VRAMNotification.iml")
+                : Path.Combine("", "resources", "ui", "VRAMNotification.iml");
 
             if (File.Exists(imlPath))
             {
@@ -216,6 +220,7 @@ namespace Iridium.UI
                 ["iconType"] = iconType,
                 ["showStop"] = showStop,
                 ["stopText"] = Localization.Get("LoadingDecorationsStop"),
+                ["progress"] = TryParseProgress(message),
             });
             _renderer.Rebuild();
 
@@ -245,12 +250,11 @@ namespace Iridium.UI
             wrapper.anchorMax = new Vector2(0, 1);
             wrapper.pivot = new Vector2(0, 1);
             wrapper.anchoredPosition = new Vector2(20, -20);
-            wrapper.sizeDelta = new Vector2(460, 50);
+            wrapper.sizeDelta = new Vector2(460, _hasStopButton ? 68 : 52);
 
-            // Strip the HBox's ContentSizeFitter and LayoutElement: either one drives its
-            // RectTransform from preferred sizes, making it far taller than the 50px
-            // wrapper (text wraps to one char per line). Let the anchor govern it.
-            var hbox = wrapper.Find("HBox") as RectTransform;
+            // Support both legacy HBox root and MD3 VBox root.
+            var rootBox = (wrapper.Find("VBox") ?? wrapper.Find("HBox")) as RectTransform;
+            var hbox = rootBox;
             if (hbox != null)
             {
                 DisableContentSizeFitter(hbox);
@@ -306,6 +310,18 @@ namespace Iridium.UI
             csf.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
         }
 
+        private static float TryParseProgress(string message)
+        {
+            if (string.IsNullOrEmpty(message)) return 0f;
+            var m = System.Text.RegularExpressions.Regex.Match(message, @"(\d+)\s*/\s*(\d+)");
+            if (m.Success && int.TryParse(m.Groups[1].Value, out int cur) && int.TryParse(m.Groups[2].Value, out int total) && total > 0)
+                return Mathf.Clamp01((float)cur / total);
+            var pm = System.Text.RegularExpressions.Regex.Match(message, @"(\d+(?:\.\d+)?)\s*%");
+            if (pm.Success && float.TryParse(pm.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float pct))
+                return Mathf.Clamp01(pct * 0.01f);
+            return 0f;
+        }
+
         private void _CacheUIRefs()
         {
             _messageText = null;
@@ -319,8 +335,14 @@ namespace Iridium.UI
             var wrapper = _renderer.RootObject.transform.GetChild(lastIdx);
             if (wrapper == null || wrapper.gameObject.name != "DialogWrapper") return;
             // The renderer names the UGUI Text GameObject "Text".
-            var txt = wrapper.Find("HBox/Text");
-            if (txt != null) _messageText = txt.GetComponent<Text>();
+            var txt = FindMessageText(wrapper);
+            if (txt != null) _messageText = txt;
+        }
+
+        private static Text? FindMessageText(Transform wrapper)
+        {
+            var txt = wrapper.Find("VBox/HBox/Text") ?? wrapper.Find("HBox/Text");
+            return txt != null ? txt.GetComponent<Text>() : null;
         }
 
         /// <summary>Re-resolves the live Text each call (one GetChild + Find) so an external Rebuild can't leave us writing to a destroyed Text.</summary>
@@ -331,13 +353,40 @@ namespace Iridium.UI
             if (lastIdx < 0) return;
             var wrapper = _renderer.RootObject.transform.GetChild(lastIdx);
             if (wrapper == null || wrapper.gameObject.name != "DialogWrapper") return;
-            var txt = wrapper.Find("HBox/Text");
-            if (txt == null) return;
-            var textComp = txt.GetComponent<Text>();
+            var textComp = FindMessageText(wrapper);
             if (textComp == null) return;
             textComp.text = message;
             // Keep the cache in sync for other readers of _messageText.
             _messageText = textComp;
+        }
+
+        private void _SetProgress(float progress)
+        {
+            if (_renderer?.RootObject == null) return;
+            int lastIdx = _renderer.RootObject.transform.childCount - 1;
+            if (lastIdx < 0) return;
+            var wrapper = _renderer.RootObject.transform.GetChild(lastIdx);
+            if (wrapper == null || wrapper.gameObject.name != "DialogWrapper") return;
+            var bar = wrapper.Find("VBox/ProgressBar") ?? wrapper.Find("HBox/ProgressBar");
+            if (bar == null) return;
+            float val = Mathf.Clamp01(progress);
+            var fill = bar.Find("ActiveFill") as RectTransform;
+            if (fill != null)
+            {
+                var a = fill.anchorMax;
+                fill.anchorMax = new Vector2(val, a.y);
+            }
+            var track = bar.Find("InactiveTrack") as RectTransform;
+            if (track != null)
+            {
+                var a = track.anchorMin;
+                track.anchorMin = new Vector2(val, a.y);
+                var o = track.offsetMin;
+                track.offsetMin = new Vector2(val > 0.005f ? 4f : 0f, o.y);
+            }
+            var dot = bar.Find("StopDot");
+            if (dot != null && dot.gameObject.activeSelf != (val < 0.995f))
+                dot.gameObject.SetActive(val < 0.995f);
         }
 
         private void _StartFadeIn()

@@ -1088,8 +1088,6 @@ public static class IridiumLayout
 
         internal static void Fill()
         {
-            if (ContainerStack[^1] != ContainerDirection.Horizontal)
-                throw new InvalidOperationException("Fill can only be used in Horizontal containers");
             GUILayout.FlexibleSpace();
         }
 
@@ -1494,9 +1492,8 @@ public static class IridiumLayout
             _loadedColors = new Dictionary<string, Color>();
             try
             {
-                var modPath = Main.Handler?.ModPath;
-                if (modPath == null) return;
-                var path = System.IO.Path.Combine(modPath, "Resources", "ui", "Colors.iml");
+                if (Main.Handler == null) return;
+                var path = System.IO.Path.Combine(ResourceLoader.ResourcesPath, "ui", "Colors.iml");
                 if (!System.IO.File.Exists(path)) return;
                 var text = System.IO.File.ReadAllText(path);
                 var styleRegex = new System.Text.RegularExpressions.Regex(

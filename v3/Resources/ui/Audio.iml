@@ -1,102 +1,99 @@
 <Iris>
-    <VBox gap="4">
-        <Text text={localize('AudioSettings')} style="title" />
-        <Separator />
-
-        <Text text={localize('HitSoundSettings')} style="subtitle" />
-        <Separator />
-
-        <HBox align="center">
-            <Text text={localize('EnableHitSoundPitch')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EnableHitSoundPitch')" />
-            <Fill />
-            <Switch value={settings.hitSound.enableHitSoundPitch} on-changed="OnEnableHitSoundPitchToggled" />
-        </HBox>
-        {isInfoExpanded('EnableHitSoundPitch') && <Text text={localize('EnableHitSoundPitchInfo')} style="hint" />}
-
-        <Separator />
-        <Text text={localize('AsyncInputSettings')} style="subtitle" />
-        <Separator />
-
-        <HBox align="center">
-            <Text text={localize('EnableAsyncInput')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EnableAsyncInput')" />
-            <Fill />
-            <Switch value={settings.asyncInput.enableAIO} on-changed="OnAsyncInputToggled" />
-        </HBox>
-        {isInfoExpanded('EnableAsyncInput') && <Text text={localize('EnableAsyncInputInfo')} style="hint" />}
-        <Text text={localize('AsyncInputWarning')} style="secondary" />
-
-        <Separator />
-        <Text text={localize('LevelSelectSettings')} style="subtitle" />
-        <Separator />
-
-        <HBox align="center">
-            <Text text={localize('EnableLobbyMusicPatch')} style="label" />
-            <Icon type="information" on-click="OnInfoToggle('EnableLobbyMusicPatch')" />
-            <Fill />
-            <Switch value={settings.lobbyMusic.enableLobbyMusicPatch} on-changed="OnLobbyMusicPatchToggled" />
-        </HBox>
-        {isInfoExpanded('EnableLobbyMusicPatch') && <Text text={localize('EnableLobbyMusicPatchInfo')} style="hint" />}
-
-        {settings.lobbyMusic.enableLobbyMusicPatch && <>
-            <Separator />
-            <HBox align="center">
-                <Text text={localize('EnableCustomBpm')} style="label" />
-                <Icon type="information" on-click="OnInfoToggle('EnableCustomBpm')" />
-                <Fill />
-                <Switch value={settings.lobbyMusic.enableCustomBpm} on-changed="OnEnableCustomBpmToggled" />
-            </HBox>
-            {isInfoExpanded('EnableCustomBpm') && <Text text={localize('EnableCustomBpmInfo')} style="hint" />}
-
-            {settings.lobbyMusic.enableCustomBpm && <>
-                <Separator />
-                <HBox align="center">
-                    <Text text={localize('CustomBpm')} style="label" />
+    <VBox gap="14">
+        <!-- Hit Sound CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('HitSoundSettings')} class="md3-section-label" />
+            <VBox class="md3-group-single" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableHitSoundPitch')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableHitSoundPitch')" />
                     <Fill />
-                    <Slider value={settings.lobbyMusic.customBpm} min="60" max="240" step="1" showValue="true" on-changed="OnCustomBpmChanged" />
+                    <Switch value={settings.hitSound.enableHitSoundPitch} on-changed="OnEnableHitSoundPitchToggled" />
                 </HBox>
-            </>}
+                {isInfoExpanded('EnableHitSoundPitch') && <Text text={localize('EnableHitSoundPitchInfo')} class="hint" />}
+            </VBox>
+        </VBox>
 
-            <Separator />
-            <HBox align="center">
-                <Text text={localize('LobbyFastMusic')} style="label" />
-                <Icon type="information" on-click="OnInfoToggle('LobbyFastMusic')" />
-                <Fill />
-                <Switch value={settings.lobbyMusic.fastMusic} on-changed="OnLobbyFastMusicToggled" />
-            </HBox>
-            {isInfoExpanded('LobbyFastMusic') && <Text text={localize('LobbyFastMusicInfo')} style="hint" />}
-
-            <Separator />
-            <HBox align="center">
-                <Text text={localize('LobbyCustomMusic')} style="label" />
-                <Icon type="information" on-click="OnInfoToggle('LobbyCustomMusic')" />
-                <Fill />
-                <Switch value={settings.lobbyMusic.customMusic} on-changed="OnLobbyCustomMusicToggled" />
-            </HBox>
-            {isInfoExpanded('LobbyCustomMusic') && <Text text={localize('LobbyCustomMusicInfo')} style="hint" />}
-
-            {settings.lobbyMusic.customMusic && <>
-                <Separator />
-                <HBox align="center">
-                    <Text text={localize('LobbyDefaultMusicPath')} style="label" />
+        <!-- Async Input CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('AsyncInputSettings')} class="md3-section-label" />
+            <VBox class="md3-group-single" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableAsyncInput')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableAsyncInput')" />
                     <Fill />
-                    <TextField value={settings.lobbyMusic.defaultMusicPath} on-text-submit="OnDefaultMusicPathChanged" />
-                    <Button text={localize('Apply')} on-click="OnApplyDefaultMusic" />
+                    <Switch value={settings.asyncInput.enableAIO} on-changed="OnAsyncInputToggled" />
                 </HBox>
+                {isInfoExpanded('EnableAsyncInput') && <Text text={localize('EnableAsyncInputInfo')} class="hint" />}
+                <HBox class="md3-warning-banner" align="center" gap="8">
+                    <Icon type="warning" size="16" color="var(--md-sys-color-on-error-container)" />
+                    <Text text={localize('AsyncInputWarning')} class="md3-warning-text" />
+                </HBox>
+            </VBox>
+        </VBox>
 
-                <Separator />
-                <HBox align="center">
-                    <Text text={localize('LobbyFastMusicPath')} style="label" />
+        <!-- Lobby Music CardGroup -->
+        <VBox gap="2">
+            <Text text={localize('LevelSelectSettings')} class="md3-section-label" />
+            <VBox class="md3-group-single" gap="8">
+                <HBox align="center" gap="8">
+                    <Text text={localize('EnableLobbyMusicPatch')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableLobbyMusicPatch')" />
                     <Fill />
-                    <TextField value={settings.lobbyMusic.fastMusicPath} on-text-submit="OnFastMusicPathChanged" />
-                    <Button text={localize('Apply')} on-click="OnApplyFastMusic" />
+                    <Switch value={settings.lobbyMusic.enableLobbyMusicPatch} on-changed="OnLobbyMusicPatchToggled" />
                 </HBox>
+                {isInfoExpanded('EnableLobbyMusicPatch') && <Text text={localize('EnableLobbyMusicPatchInfo')} class="hint" />}
 
-                <HBox align="center">
-                    <Button text={localize('LobbyReloadMusic')} on-click="OnLobbyReloadMusic" />
-                </HBox>
-            </>}
-        </>}
+                {settings.lobbyMusic.enableLobbyMusicPatch && <>
+                    <Separator />
+                    <HBox align="center" gap="8">
+                        <Text text={localize('EnableCustomBpm')} class="label" />
+                        <Icon type="information" on-click="OnInfoToggle('EnableCustomBpm')" />
+                        <Fill />
+                        <Switch value={settings.lobbyMusic.enableCustomBpm} on-changed="OnEnableCustomBpmToggled" />
+                    </HBox>
+                    {isInfoExpanded('EnableCustomBpm') && <Text text={localize('EnableCustomBpmInfo')} class="hint" />}
+                    {settings.lobbyMusic.enableCustomBpm && <HBox align="center" class="indent" gap="8">
+                        <Text text={localize('CustomBpm')} class="label" />
+                        <Fill />
+                        <Slider value={settings.lobbyMusic.customBpm} min="60" max="240" step="1" showValue="true" on-changed="OnCustomBpmChanged" />
+                    </HBox>}
+
+                    <HBox align="center" gap="8">
+                        <Text text={localize('LobbyFastMusic')} class="label" />
+                        <Icon type="information" on-click="OnInfoToggle('LobbyFastMusic')" />
+                        <Fill />
+                        <Switch value={settings.lobbyMusic.fastMusic} on-changed="OnLobbyFastMusicToggled" />
+                    </HBox>
+                    {isInfoExpanded('LobbyFastMusic') && <Text text={localize('LobbyFastMusicInfo')} class="hint" />}
+
+                    <HBox align="center" gap="8">
+                        <Text text={localize('LobbyCustomMusic')} class="label" />
+                        <Icon type="information" on-click="OnInfoToggle('LobbyCustomMusic')" />
+                        <Fill />
+                        <Switch value={settings.lobbyMusic.customMusic} on-changed="OnLobbyCustomMusicToggled" />
+                    </HBox>
+                    {isInfoExpanded('LobbyCustomMusic') && <Text text={localize('LobbyCustomMusicInfo')} class="hint" />}
+
+                    {settings.lobbyMusic.customMusic && <>
+                        <HBox align="center" gap="8">
+                            <Text text={localize('LobbyDefaultMusicPath')} class="label" />
+                            <Fill />
+                            <TextField value={settings.lobbyMusic.defaultMusicPath} on-text-submit="OnDefaultMusicPathChanged" />
+                            <Button text={localize('Apply')} class="md3-tonal" on-click="OnApplyDefaultMusic" />
+                        </HBox>
+                        <HBox align="center" gap="8">
+                            <Text text={localize('LobbyFastMusicPath')} class="label" />
+                            <Fill />
+                            <TextField value={settings.lobbyMusic.fastMusicPath} on-text-submit="OnFastMusicPathChanged" />
+                            <Button text={localize('Apply')} class="md3-tonal" on-click="OnApplyFastMusic" />
+                        </HBox>
+                        <HBox align="center">
+                            <Button text={localize('LobbyReloadMusic')} class="md3-tonal" on-click="OnLobbyReloadMusic" />
+                        </HBox>
+                    </>}
+                </>}
+            </VBox>
+        </VBox>
     </VBox>
 </Iris>

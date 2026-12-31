@@ -1,0 +1,6 @@
+<Iris>
+    <VBox gap="14">
+        <Reference path="@General.iml" />
+        <Reference path="@Audio.iml" />
+    </VBox>
+</Iris>

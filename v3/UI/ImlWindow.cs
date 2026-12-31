@@ -91,7 +91,8 @@ namespace Iridium.UI
                             Main.Settings.firstRun = false;
                             Main.Settings.lastVersion = VersionManager.GetFullVersionString();
                             Main.Settings.lastUpgradeMessageSeen_106_beta5 = "1.0.6_beta5";
-                            Main.Handler?.SaveSettings(Main.Settings);
+                            Main.Settings.lastUpgradeMessageSeen_2_1_3_snapshot2 = "2.1.3_snapshot2";
+                            Main.Settings.Save();
                         }
                     }
                 }
@@ -105,8 +106,8 @@ namespace Iridium.UI
             {
                 Title = Localization.Get("UpgradeTitle"),
                 Message = Localization.Get(messageKey),
-                Icon = IconStyle.Warning,
-                Size = new Vector2(400, 200),
+                Icon = IconStyle.Information,
+                Size = new Vector2(460, 240),
                 Buttons = new[]
                 {
                     new ButtonConfig
@@ -118,7 +119,8 @@ namespace Iridium.UI
                         {
                             Main.Settings.lastVersion = VersionManager.GetFullVersionString();
                             Main.Settings.lastUpgradeMessageSeen_106_beta5 = "1.0.6_beta5";
-                            Main.Handler?.SaveSettings(Main.Settings);
+                            Main.Settings.lastUpgradeMessageSeen_2_1_3_snapshot2 = "2.1.3_snapshot2";
+                            Main.Settings.Save();
                         }
                     }
                 }
@@ -182,7 +184,9 @@ namespace Iridium.UI
                 });
             }
 
-            var uiDir = System.IO.Path.Combine(Main.Handler?.ModPath ?? string.Empty, "Resources", "ui");
+            var uiDir = Main.Handler != null
+                ? System.IO.Path.Combine(ResourceLoader.ResourcesPath, "ui")
+                : System.IO.Path.Combine(string.Empty, "resources", "ui");
             var imlPath = System.IO.Path.Combine(uiDir, "Dialog.iml");
             if (System.IO.File.Exists(imlPath))
                 _renderer.LoadFile(imlPath);

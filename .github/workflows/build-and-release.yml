@@ -16,254 +16,30 @@ permissions:
   packages: write
 
 jobs:
-  # Mach-O can't be produced on the Linux runners, so the macOS dylib comes
-  # from a dedicated mac job as a universal (arm64 + x86_64) fat binary.
-  # Its artifact feeds both build jobs, so every version zip ends up with all
-  # three native files (.so / .dll / .dylib) in one package -- the loader
-  # picks the right one per OS at runtime.
-  native-macos:
-    runs-on: macos-latest
-    steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
-
-    - name: Setup Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: x86_64-apple-darwin,aarch64-apple-darwin
-
-    - name: Build universal dylib
-      run: ./scripts/build-native.sh --universal
-
-    - name: Upload dylib artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: native-dylib
-        path: out/native/libiridium_core.dylib
-        if-no-files-found: error
-        retention-days: 7
-
-  # Linux ARM64 (arm-v8a) slice. Kept as its own job because it needs the
-  # aarch64 cross linker; the artifact ships inside every version zip.
-  native-linux-arm:
+  # =========================================================================
+  # 1. Create GitHub Release upfront (tag pushes only)
+  #    Downstream publish-* jobs upload their assets as soon as each platform
+  #    finishes building, instead of waiting for every platform to complete.
+  # =========================================================================
+  create-release:
     runs-on: ubuntu-latest
-    steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
-
-    - name: Setup Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: aarch64-unknown-linux-gnu
-
-    - name: Install ARM64 cross linker
-      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-
-    - name: Cache Rust build
-      uses: Swatinem/rust-cache@v2
-      with:
-        workspaces: native/iridium-core
-
-    - name: Build ARM64 library (arm-v8a)
-      run: ./scripts/build-native.sh --arm
-
-    - name: Upload ARM64 artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: native-linux-arm
-        path: out/native/libiridium_core_arm64.so
-        if-no-files-found: error
-        retention-days: 7
-
-  # bionic arm64 (arm64-v8a) slice, for game builds whose libc is bionic.
-  # Linked with the NDK preinstalled on the runner (ANDROID_NDK_LATEST_HOME);
-  # the artifact ships inside every version zip next to the desktop libraries.
-  native-linux-bionic-arm:
-    runs-on: ubuntu-latest
-    steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
-
-    - name: Setup Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: aarch64-linux-android
-
-    - name: Cache Rust build
-      uses: Swatinem/rust-cache@v2
-      with:
-        workspaces: native/iridium-core
-
-    - name: Build bionic ARM64 library (arm64-v8a)
-      run: ./scripts/build-native.sh --bionic
-
-    - name: Upload bionic ARM64 artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: native-linux-bionic-arm
-        path: out/native/libiridium_core_bionic_arm64.so
-        if-no-files-found: error
-        retention-days: 7
-
-  build:
-    needs: [native-macos, native-linux-arm, native-linux-bionic-arm]
-    strategy:
-      matrix:
-        include:
-          - game-version: v2
-            project-dir: v2
-            project-file: Iridium_v2.csproj
-          - game-version: v3
-            project-dir: v3
-            project-file: Iridium_v3.csproj
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/r')
+    outputs:
+      release_id: ${{ steps.create_release.outputs.release_id }}
+      tag_name: ${{ steps.create_release.outputs.final_tag_name }}
+      orig_tag_name: ${{ steps.version_info.outputs.TAG_NAME }}
+      base_tag: ${{ steps.version_info.outputs.BASE_TAG }}
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
       with:
         fetch-depth: 0
-        submodules: recursive
-
-    - name: Checkout game libraries (private)
-      run: |
-        git clone https://x-access-token:${{ secrets.LIBS_PAT }}@github.com/adofaiex/adofai-libs.git lib
-
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '10.0.x'
 
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '24'
-
-    # Native hot-path library (iridium-core). Without this step the zip would
-    # ship no native lib at all (out/ is gitignored) and every kernel would
-    # silently fall back to managed code on users' machines.
-    - name: Setup Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: x86_64-pc-windows-gnu
-
-    - name: Cache Rust build
-      uses: Swatinem/rust-cache@v2
-      with:
-        workspaces: native/iridium-core
-
-    - name: Install Windows cross linker (mingw-w64)
-      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mingw-w64
-
-    # Linux .so + cross-compiled Windows dll, staged into out/native/ where
-    # the csproj CopyToOut target picks them up for the zip.
-    - name: Build native library (.so + .dll)
-      run: ./scripts/build-native.sh --cross
-
-    # Fat dylib from the native-macos job -> same out/native/, so the zip
-    # carries all three platforms' libraries side by side.
-    - name: Add macOS dylib (from native-macos job)
-      uses: actions/download-artifact@v4
-      with:
-        name: native-dylib
-        path: out/native
-
-    # Linux ARM64 (arm-v8a) slice from native-linux-arm.
-    - name: Add Linux ARM64 library (from native-linux-arm job)
-      uses: actions/download-artifact@v4
-      with:
-        name: native-linux-arm
-        path: out/native
-
-    # bionic ARM64 slice from native-linux-bionic-arm.
-    - name: Add bionic ARM64 library (from native-linux-bionic-arm job)
-      uses: actions/download-artifact@v4
-      with:
-        name: native-linux-bionic-arm
-        path: out/native
-
-    # Bit-exactness kernels: fail the release if a port drifts from C#.
-    - name: Test native library
-      run: cargo test --release --manifest-path native/iridium-core/Cargo.toml
-
-    - name: Build loader projects
-      run: |
-        dotnet build loaders/ummloader/Iridium.Loader.UMM.csproj --configuration Release
-        dotnet build loaders/melonloader/Iridium.Loader.Melon.csproj --configuration Release
-        dotnet build loaders/bepinex/Iridium.Loader.BepInEx.csproj --configuration Release
-
-    - name: Build project (${{ matrix.game-version }})
-      run: dotnet build ${{ matrix.project-dir }}/${{ matrix.project-file }} --configuration Release
-
-    - name: Get version
-      id: get_version
-      shell: bash
-      run: |
-        output=$(node scripts/get-version.js ${{ matrix.project-dir }} ${{ matrix.game-version }})
-        while IFS= read -r line; do
-          if [[ $line =~ ^VERSION_TAG=(.*)$ ]]; then
-            version="${BASH_REMATCH[1]}"
-            echo "VERSION_TAG=$version" >> $GITHUB_OUTPUT
-          fi
-          if [[ $line =~ ^BASE_TAG=(.*)$ ]]; then
-            baseTag="${BASH_REMATCH[1]}"
-            echo "BASE_TAG=$baseTag" >> $GITHUB_OUTPUT
-          fi
-        done <<< "$output"
-
-    - name: Patch Info.json version
-      shell: bash
-      run: |
-        node -e "
-          const fs = require('fs');
-          const path = 'out/${{ matrix.project-dir }}/Info.json';
-          const info = JSON.parse(fs.readFileSync(path, 'utf8'));
-          info.Version = '${{ steps.get_version.outputs.BASE_TAG }}';
-          fs.writeFileSync(path, JSON.stringify(info, null, 2) + '\n');
-        "
-
-    - name: Package artifacts
-      shell: bash
-      run: |
-        version="${{ steps.get_version.outputs.VERSION_TAG }}"
-        zipName="Iridium_${version}.zip"
-        cd out/${{ matrix.project-dir }}
-        zip -r "../../${zipName}" .
-        cd ../..
-
-    - name: Upload build artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: iridium-build-${{ matrix.game-version }}
-        path: Iridium_*.zip
-        retention-days: 7
-
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/r')
-
-    steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
-        submodules: recursive
-
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '18'
-
-    - name: Download all build artifacts
-      uses: actions/download-artifact@v4
-      with:
-        pattern: iridium-build-*
-        merge-multiple: true
-
-    - name: List downloaded artifacts
-      shell: bash
-      run: ls -la *.zip
 
     - name: Get version info
       id: version_info
@@ -274,7 +50,7 @@ jobs:
           if [[ $line =~ ^(VERSION_TAG|RELEASE_NAME|TAG_NAME|BASE_TAG)=(.*)$ ]]; then
             key="${BASH_REMATCH[1]}"
             value="${BASH_REMATCH[2]}"
-            echo "$key=$value" >> $GITHUB_OUTPUT
+            echo "$key=$value" >> "$GITHUB_OUTPUT"
           fi
         done <<< "$output"
 
@@ -284,15 +60,12 @@ jobs:
       with:
         script: |
           const releaseName = `${{ steps.version_info.outputs.BASE_TAG }}`;
-
           try {
             const releases = await github.rest.repos.listReleases({
               owner: context.repo.owner,
               repo: context.repo.repo
             });
-
             const existingRelease = releases.data.find(r => r.name === releaseName);
-
             if (existingRelease) {
               core.setOutput('release_exists', 'true');
               core.setOutput('existing_release_id', existingRelease.id);
@@ -348,54 +121,636 @@ jobs:
             });
 
             core.setOutput('release_id', release.data.id);
-            core.setOutput('upload_url', release.data.upload_url);
-
+            core.setOutput('final_tag_name', finalTagName);
           } catch (error) {
             core.setFailed(`Failed to create release: ${error.message}`);
           }
 
-    - name: Upload release assets (both versions)
-      uses: actions/github-script@v7
-      env:
-        RELEASE_ID: ${{ steps.create_release.outputs.release_id }}
+  # =========================================================================
+  # 2. Managed (.NET) builds — platform/arch independent, built once per
+  #    game version (v2 / v3) without any native libraries.
+  # =========================================================================
+  build-managed:
+    strategy:
+      matrix:
+        include:
+          - game-version: v2
+            project-dir: v2
+            project-file: Iridium_v2.csproj
+          - game-version: v3
+            project-dir: v3
+            project-file: Iridium_v3.csproj
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
       with:
-        script: |
+        fetch-depth: 0
+
+    - name: Checkout game libraries (private)
+      run: |
+        git clone https://x-access-token:${{ secrets.LIBS_PAT }}@github.com/adofaiex/adofai-libs.git lib
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+
+    - name: Build loader projects
+      run: |
+        dotnet build loaders/ummloader/Iridium.Loader.UMM.csproj --configuration Release
+        dotnet build loaders/melonloader/Iridium.Loader.Melon.csproj --configuration Release
+        dotnet build loaders/bepinex/Iridium.Loader.BepInEx.csproj --configuration Release
+
+    - name: Build project (${{ matrix.game-version }})
+      run: dotnet build ${{ matrix.project-dir }}/${{ matrix.project-file }} --configuration Release
+
+    - name: Get version
+      id: get_version
+      shell: bash
+      run: |
+        output=$(node scripts/get-version.js ${{ matrix.project-dir }} ${{ matrix.game-version }})
+        while IFS= read -r line; do
+          if [[ $line =~ ^VERSION_TAG=(.*)$ ]]; then
+            echo "VERSION_TAG=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ $line =~ ^BASE_TAG=(.*)$ ]]; then
+            echo "BASE_TAG=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
+        done <<< "$output"
+
+    - name: Patch Info.json version
+      shell: bash
+      run: |
+        node -e "
           const fs = require('fs');
-          const path = require('path');
-          const releaseId = parseInt(process.env.RELEASE_ID);
+          const path = 'out/${{ matrix.project-dir }}/Info.json';
+          const info = JSON.parse(fs.readFileSync(path, 'utf8'));
+          info.Version = '${{ steps.get_version.outputs.BASE_TAG }}';
+          fs.writeFileSync(path, JSON.stringify(info, null, 2) + '\n');
+        "
 
-          const zipFiles = fs.readdirSync('.').filter(f => f.startsWith('Iridium_') && f.endsWith('.zip'));
+    - name: Upload managed artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: managed-${{ matrix.game-version }}
+        path: out/${{ matrix.project-dir }}/
+        if-no-files-found: error
+        retention-days: 7
 
-          if (zipFiles.length === 0) {
-            core.setFailed('No zip files found to upload');
-            return;
-          }
+  # =========================================================================
+  # 3. Native (Rust iridium-core) builds — all 6 targets run in parallel
+  # =========================================================================
+  native-linux-amd64:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
 
-          for (const zipFile of zipFiles) {
-            const fileContent = fs.readFileSync(zipFile);
-            try {
-              await github.rest.repos.uploadReleaseAsset({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                release_id: releaseId,
-                name: zipFile,
-                data: fileContent,
-                headers: {
-                  'content-type': 'application/zip',
-                  'content-length': fileContent.length
-                }
-              });
-              console.log(`Uploaded: ${zipFile}`);
-            } catch (error) {
-              core.setFailed(`Failed to upload ${zipFile}: ${error.message}`);
-            }
-          }
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
 
-    # Publish both zips to modrift (https://modrift.org). Best effort: any
-    # failure is reported as a warning and never blocks the release. Requires
-    # repository secrets MODRIFT_ID + MODRIFT_PASSWORD (or MODRIFT_TOKEN);
-    # without them this step only prints a warning.
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: native/iridium-core
+
+    - name: Build Linux amd64 library
+      run: |
+        cargo build --release --manifest-path native/iridium-core/Cargo.toml
+        mkdir -p out/native
+        cp native/iridium-core/target/release/libiridium_core.so out/native/libiridium_core.so
+
+    # Bit-exactness kernels: fail the release if a port drifts from C#.
+    - name: Test native library
+      run: cargo test --release --manifest-path native/iridium-core/Cargo.toml
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-linux-amd64
+        path: out/native/libiridium_core.so
+        if-no-files-found: error
+        retention-days: 7
+
+  native-windows-amd64:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: x86_64-pc-windows-gnu
+
+    - name: Install Windows cross linker (mingw-w64)
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mingw-w64
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: native/iridium-core
+
+    - name: Build Windows amd64 library
+      run: |
+        cargo build --release --target x86_64-pc-windows-gnu --manifest-path native/iridium-core/Cargo.toml
+        mkdir -p out/native
+        cp native/iridium-core/target/x86_64-pc-windows-gnu/release/iridium_core.dll out/native/iridium_core.dll
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-windows-amd64
+        path: out/native/iridium_core.dll
+        if-no-files-found: error
+        retention-days: 7
+
+  native-linux-aarch64:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-unknown-linux-gnu
+
+    - name: Install ARM64 cross linker
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: native/iridium-core
+
+    - name: Build Linux aarch64 library
+      env:
+        CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+      run: |
+        cargo build --release --target aarch64-unknown-linux-gnu --manifest-path native/iridium-core/Cargo.toml
+        mkdir -p out/native
+        cp native/iridium-core/target/aarch64-unknown-linux-gnu/release/libiridium_core.so out/native/libiridium_core_arm64.so
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-linux-aarch64
+        path: out/native/libiridium_core_arm64.so
+        if-no-files-found: error
+        retention-days: 7
+
+  native-linux-bionic-aarch64:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-linux-android
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: native/iridium-core
+
+    - name: Build Linux bionic aarch64 library
+      shell: bash
+      run: |
+        ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+        if [ -z "$ndk" ]; then
+          echo "ANDROID_NDK_HOME / ANDROID_NDK_LATEST_HOME not set" >&2
+          exit 1
+        fi
+        linker="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+        env "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$linker" \
+            "CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
+            cargo build --release --target aarch64-linux-android --manifest-path native/iridium-core/Cargo.toml
+        mkdir -p out/native
+        cp native/iridium-core/target/aarch64-linux-android/release/libiridium_core.so out/native/libiridium_core_bionic_arm64.so
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-linux-bionic-aarch64
+        path: out/native/libiridium_core_bionic_arm64.so
+        if-no-files-found: error
+        retention-days: 7
+
+  native-macos-aarch64:
+    runs-on: macos-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-apple-darwin
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: native/iridium-core
+
+    - name: Build macOS aarch64 dylib
+      run: |
+        cargo build --release --target aarch64-apple-darwin --manifest-path native/iridium-core/Cargo.toml
+        mkdir -p out/native
+        cp native/iridium-core/target/aarch64-apple-darwin/release/libiridium_core.dylib out/native/libiridium_core.dylib
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-macos-aarch64
+        path: out/native/libiridium_core.dylib
+        if-no-files-found: error
+        retention-days: 7
+
+  native-macos-amd64:
+    runs-on: macos-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: x86_64-apple-darwin
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: native/iridium-core
+
+    - name: Build macOS amd64 dylib
+      run: |
+        cargo build --release --target x86_64-apple-darwin --manifest-path native/iridium-core/Cargo.toml
+        mkdir -p out/native
+        cp native/iridium-core/target/x86_64-apple-darwin/release/libiridium_core.dylib out/native/libiridium_core.dylib
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-macos-amd64
+        path: out/native/libiridium_core.dylib
+        if-no-files-found: error
+        retention-days: 7
+
+  # Merge both macOS slices into a single fat dylib for the universal zip.
+  native-macos-universal:
+    needs: [native-macos-aarch64, native-macos-amd64]
+    runs-on: macos-latest
+    steps:
+    - name: Download macOS aarch64 dylib
+      uses: actions/download-artifact@v4
+      with:
+        name: native-macos-aarch64
+        path: slices/aarch64
+
+    - name: Download macOS amd64 dylib
+      uses: actions/download-artifact@v4
+      with:
+        name: native-macos-amd64
+        path: slices/amd64
+
+    - name: Merge universal dylib (lipo)
+      run: |
+        mkdir -p out/native
+        lipo -create slices/aarch64/libiridium_core.dylib \
+                     slices/amd64/libiridium_core.dylib \
+             -output out/native/libiridium_core.dylib
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-macos-universal
+        path: out/native/libiridium_core.dylib
+        if-no-files-found: error
+        retention-days: 7
+
+  # =========================================================================
+  # 4. Per-platform/arch packages (v2 & v3)
+  #    Each job only waits for build-managed + its own native target, then
+  #    uploads straight to the existing GitHub Release.
+  # =========================================================================
+  publish-linux-amd64:
+    needs: [create-release, build-managed, native-linux-amd64]
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-linux-amd64.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { sparse-checkout: scripts }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24' }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-amd64, path: native }
+    - name: Package linux-amd64 zips (v2 & v3)
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/libiridium_core.so "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_linux-amd64.zip" .)
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-linux-amd64
+        path: Iridium_*_linux-amd64.zip
+        retention-days: 7
+    - name: Upload linux-amd64 assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_linux-amd64.zip --clobber
+
+  publish-windows-amd64:
+    needs: [create-release, build-managed, native-windows-amd64]
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-windows-amd64.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { sparse-checkout: scripts }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24' }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-windows-amd64, path: native }
+    - name: Package windows-amd64 zips (v2 & v3)
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/iridium_core.dll "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_windows-amd64.zip" .)
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-windows-amd64
+        path: Iridium_*_windows-amd64.zip
+        retention-days: 7
+    - name: Upload windows-amd64 assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_windows-amd64.zip --clobber
+
+  publish-linux-aarch64:
+    needs: [create-release, build-managed, native-linux-aarch64]
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-linux-aarch64.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { sparse-checkout: scripts }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24' }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-aarch64, path: native }
+    - name: Package linux-aarch64 zips (v2 & v3)
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/libiridium_core_arm64.so "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_linux-aarch64.zip" .)
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-linux-aarch64
+        path: Iridium_*_linux-aarch64.zip
+        retention-days: 7
+    - name: Upload linux-aarch64 assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_linux-aarch64.zip --clobber
+
+  publish-linux-bionic-aarch64:
+    needs: [create-release, build-managed, native-linux-bionic-aarch64]
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-linux-bionic-aarch64.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { sparse-checkout: scripts }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24' }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-bionic-aarch64, path: native }
+    - name: Package linux-bionic-aarch64 zips (v2 & v3)
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/libiridium_core_bionic_arm64.so "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_linux-bionic-aarch64.zip" .)
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-linux-bionic-aarch64
+        path: Iridium_*_linux-bionic-aarch64.zip
+        retention-days: 7
+    - name: Upload linux-bionic-aarch64 assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_linux-bionic-aarch64.zip --clobber
+
+  publish-macos-aarch64:
+    needs: [create-release, build-managed, native-macos-aarch64]
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-macos-aarch64.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { sparse-checkout: scripts }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24' }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-macos-aarch64, path: native }
+    - name: Package macos-aarch64 zips (v2 & v3)
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/libiridium_core.dylib "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_macos-aarch64.zip" .)
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-macos-aarch64
+        path: Iridium_*_macos-aarch64.zip
+        retention-days: 7
+    - name: Upload macos-aarch64 assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_macos-aarch64.zip --clobber
+
+  publish-macos-amd64:
+    needs: [create-release, build-managed, native-macos-amd64]
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-macos-amd64.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { sparse-checkout: scripts }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24' }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-macos-amd64, path: native }
+    - name: Package macos-amd64 zips (v2 & v3)
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/libiridium_core.dylib "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_macos-amd64.zip" .)
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-macos-amd64
+        path: Iridium_*_macos-amd64.zip
+        retention-days: 7
+    - name: Upload macos-amd64 assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_macos-amd64.zip --clobber
+
+  # =========================================================================
+  # 5. Universal packages (v2 & v3) — built LAST after every native target
+  #    is ready, containing all 5 native binaries side by side.
+  #    Also publishes to modrift and updates mod-update Repository*.json.
+  # =========================================================================
+  publish-universal:
+    needs:
+      - create-release
+      - build-managed
+      - native-linux-amd64
+      - native-windows-amd64
+      - native-linux-aarch64
+      - native-linux-bionic-aarch64
+      - native-macos-universal
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-linux-amd64.result == 'success' &&
+      needs.native-windows-amd64.result == 'success' &&
+      needs.native-linux-aarch64.result == 'success' &&
+      needs.native-linux-bionic-aarch64.result == 'success' &&
+      needs.native-macos-universal.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-amd64, path: native }
+    - uses: actions/download-artifact@v4
+      with: { name: native-windows-amd64, path: native }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-aarch64, path: native }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-bionic-aarch64, path: native }
+    - uses: actions/download-artifact@v4
+      with: { name: native-macos-universal, path: native }
+
+    - name: Package universal zips (v2 & v3)
+      id: pkg
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/* "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}.zip" .)
+          echo "${gv}_zip=Iridium_${ver}.zip" >> "$GITHUB_OUTPUT"
+          echo "${gv}_tag=${ver}" >> "$GITHUB_OUTPUT"
+        done
+        ls -la Iridium_*.zip
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-universal
+        path: Iridium_*.zip
+        retention-days: 7
+
+    - name: Upload universal assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" "${{ steps.pkg.outputs.v2_zip }}" "${{ steps.pkg.outputs.v3_zip }}" --clobber
+
+    # Publish both universal zips to modrift (https://modrift.org). Best effort:
+    # any failure is reported as a warning and never blocks the release.
     - name: Publish to modrift (best effort)
+      if: needs.create-release.result == 'success'
       continue-on-error: true
       env:
         MODRIFT_BASE_URL: https://modrift.org
@@ -403,25 +758,23 @@ jobs:
         MODRIFT_ID: ${{ secrets.MODRIFT_ID }}
         MODRIFT_PASSWORD: ${{ secrets.MODRIFT_PASSWORD }}
         MODRIFT_TOKEN: ${{ secrets.MODRIFT_TOKEN }}
-        MODRIFT_VERSION: ${{ steps.version_info.outputs.BASE_TAG }}
+        MODRIFT_VERSION: ${{ needs.create-release.outputs.base_tag }}
+        MODRIFT_V2_ZIP: ${{ steps.pkg.outputs.v2_zip }}
+        MODRIFT_V3_ZIP: ${{ steps.pkg.outputs.v3_zip }}
       shell: bash
-      run: |
-        v2Tag=$(node scripts/get-version.js v2 v2 | grep '^VERSION_TAG=' | cut -d= -f2)
-        v3Tag=$(node scripts/get-version.js v3 v3 | grep '^VERSION_TAG=' | cut -d= -f2)
-        export MODRIFT_V2_ZIP="Iridium_${v2Tag}.zip"
-        export MODRIFT_V3_ZIP="Iridium_${v3Tag}.zip"
-        node scripts/publish-modrift.js
+      run: node scripts/publish-modrift.js
 
     - name: Update Repository jsons on mod-update repo
+      if: needs.create-release.result == 'success'
       shell: bash
       run: |
         git clone https://x-access-token:${{ secrets.LIBS_PAT }}@github.com/adofaiex/mod-update.git /tmp/mod-update
         cd /tmp/mod-update
 
-        v2Tag=$(node $GITHUB_WORKSPACE/scripts/get-version.js v2 v2 | grep VERSION_TAG | cut -d= -f2)
-        v3Tag=$(node $GITHUB_WORKSPACE/scripts/get-version.js v3 v3 | grep VERSION_TAG | cut -d= -f2)
-        baseTag="${{ steps.version_info.outputs.BASE_TAG }}"
-        tagName="${{ steps.version_info.outputs.TAG_NAME }}"
+        v2Tag="${{ steps.pkg.outputs.v2_tag }}"
+        v3Tag="${{ steps.pkg.outputs.v3_tag }}"
+        baseTag="${{ needs.create-release.outputs.base_tag }}"
+        tagName="${{ needs.create-release.outputs.orig_tag_name }}"
 
         # 测试版（snapshot/nightly/beta）不得覆盖正式更新清单，
         # 否则游戏内更新检查会把 snapshot 当作 latest 推给所有用户。
@@ -434,7 +787,6 @@ jobs:
         # (see v2/Info.json), the v3 client reads Iridium/Repository.json (see v3/Info.json).
         mkdir -p Iridium
         if [[ "$is_test" == "true" ]]; then
-          # 测试版写入独立清单，正式清单保持不动
           node -e "
             const fs = require('fs');
             const entry = (zipTag) => ({

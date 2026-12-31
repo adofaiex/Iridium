@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Iridium.Config;
 using Newtonsoft.Json;
 
 namespace Iridium
@@ -37,34 +38,55 @@ namespace Iridium
                 
                 if (Directory.Exists(langDir))
                 {
-                    string[] files = Directory.GetFiles(langDir, "*.json");
-                    foreach (string file in files)
+                    // Primary: YAML language files parsed via MiniYaml (zero external deps).
+                    string[] yamlFiles = Directory.GetFiles(langDir, "*.yaml");
+                    foreach (string file in yamlFiles)
                     {
                         try
                         {
                             string langId = Path.GetFileNameWithoutExtension(file);
-                            string json = File.ReadAllText(file);
-                            var dict = JsonConvert.DeserializeObject<Dictionary<string, string>>(json);
-                            if (dict != null && dict.Count > 0)
+                            var doc = new MiniYamlParser(File.ReadAllText(file)).ParseObjectDocument();
+                            if (doc != null && doc.Count > 0)
                             {
+                                var dict = new Dictionary<string, string>(StringComparer.Ordinal);
+                                foreach (var kv in doc)
+                                {
+                                    dict[kv.Key] = kv.Value as string
+                                        ?? (kv.Value != null ? Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty : string.Empty);
+                                }
                                 languages[langId] = dict;
                                 _availableLanguages.Add(langId);
-                                
-                                if (dict.TryGetValue("displayName", out string displayName))
-                                {
-                                    languageDisplayNames[langId] = displayName;
-                                }
-                                else
-                                {
-                                    languageDisplayNames[langId] = langId;
-                                }
-
+                                languageDisplayNames[langId] = dict.TryGetValue("displayName", out string displayName) ? displayName : langId;
                                 Main.Logger?.Log($"Loaded language: {langId} ({languageDisplayNames[langId]}) - {dict.Count} keys");
                             }
                         }
                         catch (Exception ex)
                         {
                             Main.Logger?.Error($"Failed to load language file {file}: {ex.Message}");
+                        }
+                    }
+
+                    // Legacy fallback: only load *.json files whose langId has no .yaml equivalent.
+                    string[] jsonFiles = Directory.GetFiles(langDir, "*.json");
+                    foreach (string file in jsonFiles)
+                    {
+                        try
+                        {
+                            string langId = Path.GetFileNameWithoutExtension(file);
+                            if (languages.ContainsKey(langId)) continue;
+                            string json = File.ReadAllText(file);
+                            var dict = JsonConvert.DeserializeObject<Dictionary<string, string>>(json);
+                            if (dict != null && dict.Count > 0)
+                            {
+                                languages[langId] = dict;
+                                _availableLanguages.Add(langId);
+                                languageDisplayNames[langId] = dict.TryGetValue("displayName", out string displayName) ? displayName : langId;
+                                Main.Logger?.Log($"Loaded legacy JSON language: {langId} ({languageDisplayNames[langId]}) - {dict.Count} keys");
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Main.Logger?.Error($"Failed to load legacy language file {file}: {ex.Message}");
                         }
                     }
                 }

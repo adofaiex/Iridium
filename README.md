@@ -87,9 +87,9 @@ Select your modloader below for installation instructions:
 ## Build from Source
 
 1. Ensure the .NET SDK is installed. The Rust toolchain is optional and only needed if you want to build the native core yourself, otherwise the mod builds fine without it.
-2. Clone this repository with submodules:
+2. Clone this repository:
    ```bash
-   git clone --recursive https://github.com/Xbodwf/Iridium.git
+   git clone https://github.com/adofaiex/Iridium.git
    cd Iridium
    ```
 3. Set your game directory path in `Iridium.csproj`.

@@ -1,0 +1,450 @@
+displayName: 简体中文
+Language: 语言
+PanelToggleHotkey: 面板唤出热键
+PanelToggleHotkeyInfo: 打开 / 关闭 Iridium 设置面板的热键（所有加载器通用）。点击按钮后按下新的组合键。
+PanelHotkeyHint: "Iridium 使用独立面板作为设置界面。按下 {0} 打开。"
+PanelHotkeyOpenLink: 点按此处打开
+UiImplementation: UI 实现方式
+UiImplementationPanel: 独立面板
+UiImplementationUmm: UnityModManager
+UiImplementationInfo: 选择设置界面的显示方式。「独立面板」使用单独窗口（通过热键打开）；「UnityModManager」直接嵌入 UMM 的设置页。切换后重新打开界面生效。
+UiImplementationUnavailable: 当前模组不是通过 UnityModManager 加载的，因此无法使用 UnityModManager 实现。
+UiImplementationPending: 新的实现方式将在关闭当前界面并重新打开后生效。
+UiUmmClosePanelFirst: 独立设置面板仍在打开状态。请先关闭它，UnityModManager 设置页才能显示设置内容。
+UiUmmClosePanelButton: 关闭独立面板
+SearchHint: 搜索全部设置…
+SearchResults: 搜索结果
+SearchNoResults: 没有匹配的设置项。
+SearchClear: 清除
+SubTabBasics: 通用
+SubTabGameplay: 游戏性能
+SubTabFx: 特效与动画
+SubTabAdvanced: 高级
+EnableOptimizer: 图形优化
+OptimizerSettings: 优化
+ShowSavedMemory: 显示节省的内存
+CompressImage: 压缩图像 (推荐)
+EnableHybridCompression: 启用混合压缩模式
+MultipleOf4: 将尺寸调整为 4 的倍数 (提升兼容性)
+DivideImageBy: 装饰缩放倍率
+DontResizeCollider: 不对装饰物的碰撞箱进行缩放
+UseLossyCompression: 使用有损压缩 (JPEG)
+LossyQuality: JPEG 质量
+RenderScale: 渲染分辨率缩放
+RenderScalePercent: 渲染缩放比例
+DisableShadows: 禁用装饰阴影
+ImageOptimizations: 图像优化
+RenderingOptimizations: 渲染优化
+OptimizeDecorationUpdate: 优化装饰物更新逻辑
+OptimizeHitboxDetection: 优化命中框判定
+OptimizeTileUpdate: 优化砖块更新逻辑
+FastLoading: 极速加载 (减少冗余组件操作)
+SavedMemoryMsg: "已节省内存: {0}MB"
+SavedMemoryLog: "已优化内存占用: {0} MB"
+MethodNotFound: "找不到 {0} 方法！"
+PropertyNotFound: "找不到 {0} 属性！"
+ModLoaded: "Mod 已加载 (语言: {0})"
+ModEnabled: Mod 已启用
+ModDisabled: Mod 已禁用
+UISettings: UI 设置
+RemoveNews: 移除首页新闻
+HideBetaWatermark: 隐藏测试版字样
+MoveAutoplayText: 自定义“自动播放”字样位置
+ForceDifficultyUI: 强制启用判定选择 (CLS)
+AlwaysCountdown: 在编辑器内总是显示倒计时
+EnablePausePlanetTrail: 暂停菜单星球拖尾效果
+EnableCircleArc: 启用圆弧转角
+RestartRequired: 重进游戏后生效
+EnableCustomBpm: 启用自定义 BPM
+CustomBpm: 自定义 BPM
+LevelSelectSettings: 选关设置
+LobbyMusicSettings: 大厅音乐
+LobbyFastMusic: 切换转速时切换音乐
+LobbyCustomMusic: 使用自定义大厅音乐
+LobbyDefaultMusicPath: 默认音乐路径
+LobbyFastMusicPath: 快速音乐路径
+LobbyReloadMusic: 重新加载大厅音乐
+LobbyMusicHint: 部分更改可能需要重新进入大厅后完全生效。
+Apply: 应用
+CompatibilitySettings: 兼容性与修复
+EnableLegacyPauseFix: 撤销 2.9.4 对逆时针发卡弯暂停的修复
+EnableNoFailTooEarly: 不死模式下死亡装饰物转为紫色判定
+ScaleFilterSpeedWithPitch: 特效动画速度随音高变化
+FixCameraRelativeDrag: 修复镜头相对装饰物的拖拽偏移
+ForceAngleData: 在加载谱面时强制使用 angleData
+ModNotInitialized: Mod 未初始化
+TextFileNotFound: "文本文件未找到: {0}"
+LoadedTextFile: "已加载文本文件: {0}"
+FailedToLoadTextFile: "加载文本文件失败: {0}\n{1}"
+ImageFileNotFound: "图像文件未找到: {0}"
+LoadedTexture: "已加载纹理: {0} ({1}x{2})"
+FailedToLoadImageData: "加载图像数据失败: {0}"
+FailedToLoadTexture: "加载纹理失败: {0}\n{1}"
+BinaryFileNotFound: "二进制文件未找到: {0}"
+LoadedBinaryFile: "已加载二进制文件: {0} ({1} 字节)"
+FailedToLoadBinaryFile: "加载二进制文件失败: {0}\n{1}"
+ResourcesFolderNotFound: "Resources 文件夹未找到: {0}"
+FailedToGetFiles: "获取文件失败: {0}"
+MemorySettings: 内存优化
+LegacyLevelBehavior: 旧版谱面行为
+LegacyFlashMode: 旧版闪烁行为 (Legacy Flash)
+LegacyCamRelativeToMode: 旧版摄像机相对行为 (Legacy Camera Relative)
+ModeDefault: 默认
+ModeAlwaysOff: 全部关闭
+ModeAlwaysOn: 全部开启
+OptimizeMoveTrack: 优化 移动轨道(实验性)
+OptimizeRecolorTrack: 优化 重新设置轨道颜色(实验性)
+SkipEventIfPaused: 游戏未开始时忽略所有事件
+SkipEventIfPausedWarning: 开启后，编辑器在开始播放前不会预览轨道颜色、位置和移动等事件效果（不影响实际播放）。
+SkipEventIfPausedWarningDetail: 谱面预览阶段轨道的颜色/位置及事件图标均处于初始状态
+OptimizeEventIcons: 优化关卡事件图标生成
+OptimizeScnGameUpdate: 优化 游戏时 每一帧的计算逻辑
+OptimizeMoveDecorations: 优化 移动装饰物 逻辑
+OptimizeFloorMesh: 优化 砖块渲染(FloorMesh)性能 (实验性)
+OptimizeFilters: 优化滤镜性能 (显著减少 CPU 占用)
+GameOptimizations: 游戏优化
+FirstRunTitle: 温馨提示
+FirstRunMessage: Iridium 是一个优化模组，但仍存在不稳定的情况。如果游戏出现问题，请考虑先禁用它。
+Understand: 我知道了
+UpgradeTitle: 提示
+UpgradeMessage_1_0_6_beta5: 由于 1.0.6_beta5 尝试重写了部分 Patch,可能导致部分功能的使用体验变更。如果出现问题，请立即退回旧版。
+HitSoundSettings: 其他选项
+EnableHitSoundPitch: 打击音随音高变化
+JudgeTextSettings: 判定文本设置
+CustomJudgeText: 自定义判定文本
+JudgeTextOffsetHint: "使用 {offset} 或 {offset:2} 显示偏移时间 (如 \"Perfect +{offset}ms\")"
+ResetJudgeText: 重置为默认
+ConvertJudgeTextToOffset: 一键转为偏移格式
+JudgeText_TooEarly: 过早
+JudgeText_VeryEarly: 过早!
+JudgeText_EarlyPerfect: 稍快
+JudgeText_Perfect: 完美
+JudgeText_PerfectMinus: 完美-
+JudgeText_XPerfect: X 完美
+JudgeText_PerfectPlus: 完美+
+JudgeText_Midspin: 旋转中
+JudgeText_FailedFloor: 失败砖块
+JudgeText_LatePerfect: 稍慢
+JudgeText_VeryLate: 过晚!
+JudgeText_TooLate: 过晚
+JudgeText_Multipress: 多重输入
+JudgeText_FailMiss: 失败(错过)
+JudgeText_FailOverload: 失败(过载)
+SceneOptimizations: 场景优化
+OptimizeEventProcessing: 优化事件处理 (预分类事件)
+OptimizeEditorMouseDetection: 优化编辑器鼠标检测
+OptimizeEditorEventIndicators: 优化编辑器事件指示器
+OptimizeHoldRenderer: Hold 网格更新优化
+OptimizeEditorInteractions: 编辑器交互优化
+OptimizeEditorPlayTransition: 编辑器进出打谱加速
+OptimizeEditorCameraDrag: 视野拖动流畅优化
+OptimizeEditorSelection: 点击选中与属性面板加速
+EnableTrackAnimationTimeline: 轨道动画时间轴优化
+EnableFastChartLoading: 极速谱面加载
+EnableCustomPlaybackEngine: 自定义播放引擎 (实验性)
+CustomPlaybackPendingReloadMsg: 自定义播放引擎的开关更改将在下次加载谱面时生效。
+OptimizeDeathReset: 失败重开复位优化
+OptimizeDecorationReset: 装饰物复位优化
+OptimizeOnBeat: 每拍更新去重
+OptimizeSpectrum: 频谱计算缓存
+OptimizeHitTextPool: 命中文本按需分配
+TrimEngineLoop: 裁剪引擎空转循环
+LoadingOptimizations: 加载优化 (实验性)
+OptimizeMoveTrackTweens: 优化 MoveTrack 动画 (减少 GC)
+BatchMoveDecorations: 批量移动装饰物 (提升性能)
+CorePerformanceOptimizations: 核心性能优化 (实验性)
+OptimizeFloorMeshCache: 优化地板网格缓存 (StringBuilder)
+OptimizeFloorMeshBatchUpdate: 优化地板网格批量更新 (分帧)
+OptimizePlanetAngleCalculation: 优化行星角度计算 (增量更新)
+AggressivePerformanceOptimizations: 激进性能优化 (可能改变行为)
+OptimizeMoveTrackEventTweens: 优化移动轨道事件动画 (缓存LINQ)
+OptimizeRecolorTrackEventTweens: 优化重新设置轨道颜色事件动画 (缓存LINQ)
+OptimizeMoveDecorationEventTweens: 优化移动装饰物事件动画 (缓存)
+OptimizeFloorUpdateCulling: 优化地板更新 (视锥剔除)
+OptimizeFloorLateUpdate: 优化地板延迟更新 (脏标记)
+OptimizeDecorationManagerUpdate: 优化装饰物管理器 (空间分区)
+CoreSystemOptimizations: 核心系统优化
+OptimizeConductorUpdate: 优化音频同步 (阈值更新)
+OptimizeCameraUpdate: 优化相机 (跳过未变化帧)
+OptimizeInputSystem: 优化输入系统 (帧缓存)
+OptimizeUITextUpdate: 优化UI文本 (跳过未变化)
+OptimizeStringCache: 优化字符串缓存 (数字池)
+OptimizeDOTweenCleanup: 优化DOTween清理 (自动GC)
+OptimizerDescription: 通过减少内存占用和提高渲染效率来优化游戏性能
+UISettingsDescription: 自定义UI外观和行为
+LevelSelectDescription: 配置选关界面和大厅音乐设置
+CompatibilityDescription: 启用旧版谱面格式和行为的兼容性修复
+HitSoundDescription: 自定义打击音和判定文本显示
+OtherOptionsDescription: 其他设置选项
+AsyncPatchProcessing: 处理中...
+AsyncPatchWorkerStarted: 异步 Patch 工作线程已启动
+AsyncPatchWorkerStopped: 异步 Patch 工作线程已停止
+AsyncPatchProcessingAll: 正在处理所有 Patch...
+AsyncPatchProcessingOptimizer: 正在处理优化器 Patch...
+AsyncPatchProcessingCount: "正在处理 {0} 个 Patch..."
+AsyncPatchCompleted: Patch 操作已完成
+AsyncPatchError: "异步 Patch 工作线程错误: {0}"
+PatchManagerStatusChanged: "{0} 状态变更: {1} -> {2}"
+PatchManagerAttemptApply: "尝试应用 {0}"
+PatchManagerSuccessApply: "成功应用 {0} ({1} 个补丁绑定)"
+PatchManagerNoMethods: "在 {0} 中未找到补丁方法"
+PatchManagerFailedApply: "应用 {0} 失败: {1}"
+PatchManagerAttemptRemove: "尝试移除 {0}"
+PatchManagerUsingCache: "使用缓存绑定移除 {0} ({1} 个绑定)"
+PatchManagerUsingFallback: "使用回退方法移除 {0}"
+PatchManagerSuccessRemove: "成功移除 {0}"
+PatchManagerFailedRemove: "移除 {0} 失败: {1}"
+PatchManagerUnpatchedAll: 已移除所有补丁
+OptimizeFfxDecorations: 优化 Ffx 装饰物 (高实验性, 减少更新频率)
+DOTweenOptimizations: DOTween 优化 (实验性)
+DOTweenOptimizationWarning: 启用此功能可能影响特效行为
+EnableDOTweenOptimization: 启用 DOTween 优化
+TweenerCapacity: Tweener 容量
+SequenceCapacity: Sequence 容量
+DOTweenDefaultRecyclable: 默认可复用
+DOTweenDisableSafeMode: 禁用安全模式 (更高性能)
+DOTweenOptimizationRestartRequired: 关闭此功能后若想完全恢复，请重启游戏
+ExtremeOptimizations: 极端情况优化
+EnableExtremeOptimization: 启用极端优化 (分帧处理)
+MaxTweensPerFrame: 每帧最大 Tween 数量
+ExtremeOptimizationHint: 把大量装饰物与动画的创建分摊到多帧完成，缓解超大型谱面的瞬间卡顿。属于实验性选项，常规谱面建议保持关闭。
+PatchMode: 补丁模式
+UseILPatch: 使用 IL Transpiler (性能优先)
+UseILPatchHint: 直接改写游戏代码路径，运行开销最低
+UsePrefixPostfixHint: 使用常规兼容补丁方式，与其它模组兼容更稳妥
+FrameSpreadDecorationLoading: 装饰物分帧加载
+OptimizeLargeLevelLoading: 大谱面加载优化
+ChunkedFloorSpawn: 分帧激活砖块（实验性）
+DecorationsPerFrame: 每帧装饰物数量
+FrameSpreadLoadingHint: 将装饰物创建分散到多帧，防止加载大量装饰物谱面时的卡顿
+LoadingDecorationsProgress: "加载装饰物: {0}/{1}"
+LoadingDecorationsStop: 停止
+LoadingMoveDecImagesProgress: "预加载移动装饰物图片: {0}/{1}"
+CustomLevelReadOptimization: 自定义关卡谱面读取优化
+ParticleOptimizations: 粒子优化
+OptimizeParticle: 启用粒子优化
+OptimizeParticleInactive: 跳过非活跃/屏幕外粒子 (同时启用对象池)
+OptimizeParticleCulling: 暂停屏幕外粒子模拟
+OptimizeParticleLod: "LOD: 跳过远处粒子更新"
+PortalTravelFix: 修复传送卡死
+FixCoopPauseLock: 修复合作模式下暂停拍导致其他玩家死亡
+FixJudgeRotation: 修复非Perfect判定时缺少旋转动画
+FixEditorPlayResetMistakes: 编辑器播放时重置失误记录
+FixTurnaroundCondition: 修复发卡弯地板暂停节拍时间
+FixDecorationPlaceholderTree: 修复装饰物雷霆大树占位贴图 Bug (3.3.1+)
+EditorPauseAllowed: 启用在编辑器自动播放中暂停
+EditorPauseEnabled: 使用自定义暂停快捷键
+EditorPauseKey: 暂停快捷键
+EditorPauseKeyPress: 按下按键...
+EditorPauseKeyHint: 在自动播放模式下按此键暂停/恢复。点击按钮后按下键盘按键绑定
+CompatibleBehavior: 兼容行为
+BugFixes: Bug 修复
+EditorFloorOptimizations: 编辑器优化
+EnableEditorFloorOptimization: 启用编辑器砖块性能优化
+IncrementalFloorInsert: 增量式砖块插入/删除 (跳过完整路径重建)
+RangeBasedRedraw: 范围式重绘 (仅重绘受影响的砖块)
+SkipRedundantRemakePath: 跳过冗余的 RemakePath 调用
+OptimizeOffsetFloorEvents: 优化事件中的砖块 ID 偏移
+SkipApplyEventsOnInsert: 增量插入时跳过全量事件重应用
+EditorFloorOptimizationWarning: 这些优化会改变编辑器的砖块重建逻辑。如果遇到显示异常，请尝试关闭它们。
+EditorShortcuts: 快捷键
+EditorAutoplayShortcuts: 自动播放快捷键
+EnableEditorShortcuts: 启用编辑器快捷键
+EditorShortcutsSettings: 快捷键设置
+EditorShortcutsDecoration: 装饰物
+EditorShortcutsNavigation: 导航
+EditorShortcutsPopup: 弹窗
+EditorShortcutsHint: 点击按键按钮绑定新按键。点击右侧修饰键按钮切换修饰键组合 (C=Ctrl, A=Alt, S=Shift)。
+ShortcutSelectAll: 全选装饰物
+ShortcutDeselectAll: 取消全选
+ShortcutToggleVisibility: 切换装饰物可见性
+ShortcutFocusDecoration: 聚焦选中装饰物
+ShortcutGoToFloor: 跳转到选中砖块
+CameraFollowOnFloorSelect: 选择砖块时镜头跟随
+ShortcutSelectAllFloors: 全选砖块
+ShortcutPopupSave: 弹窗 - 保存
+ShortcutPopupDiscard: 弹窗 - 放弃
+CustomEasingEngine: 自定义缓速引擎
+EnableCustomEasingEngine: 启用自定义缓速引擎
+CustomEasingEngineHint: 用更轻量的内置动画引擎处理轨道移动、变色和装饰物移动。与上方的单项动画优化互斥。
+CustomEasingEngineConflictDetected: 自定义缓速引擎因与优化设置冲突已自动禁用。请先关闭移动轨道/重新着色/移动装饰物优化后再启用。
+AsyncInputSettings: 异步输入优化
+EnableAsyncInput: 启用异步输入优化
+AsyncInputHint: 提高计时精度并降低按键延迟，高 BPM 或密集谱面建议开启。
+AsyncInputWarning: 使用此功能打谱时需按要求额外标注，否则由此产生的后果需自行承担。
+IridiumHint: ""
+ShowAutoplayHintUI: 显示自动播放提示UI
+CustomAutoplayHint: 自定义提示内容
+AutoplayHintTemplate: "提示模板。支持 {autoplay} {status} {key}"
+AutoplayStatusEnabled: 已启用
+ThirdPartyMods: 第三方
+IgnoreRequiredMods: 忽略需要的第三方Mod
+IgnoreRequiredModsWarning: 将忽略缺失的第三方Mod，谱面可能无法正常游玩。
+MissingModsNotice: "有{0} 等{1}个Mod缺失"
+MissingModsNoticeSingle: "有{0} Mod缺失"
+CustomEventReadOnlyNotice: 这些事件仅在安装了第三方Mod的情况下才能生效，你只能禁用和移除，不能修改它们。
+GeneralSettings: 通用
+TutorialHint: 图文教程与各功能说明：
+EditorSettings: 编辑器
+AudioSettings: 音频
+UIBehavior: 界面行为
+AutoplayDisplay: 自动播放显示
+EnableLobbyMusicPatch: 启用大厅音乐修改
+EnableJudgeTextCustomization: 启用判定文本
+OptimizePlayerInputAllocations: 优化玩家输入内存分配
+OptimizeRDInputAllocations: 优化输入按键列表内存分配
+OptimizeGameplayAllocations: 优化游戏内每帧堆分配
+BasicMemoryOptimization: 基础优化
+AdvancedMemoryOptimization: 进阶优化
+EnableVirtualMemoryOptimization: 启用虚拟内存优化
+VmTrimOnLevelLoad: 在加载谱面时优化
+VmTrimOnEditorEnter: 在进入编辑器时优化
+EnableOptimizerInfo: Iridium 优化的总开关。关闭后以下所有选项均不生效，游戏按原版逻辑运行。
+CompressImageInfo: 在加载自定义关卡时压缩贴图（背景、装饰物）以减少显存占用。若画面明显劣化可关闭。
+EnableHybridCompressionInfo: 由仅用处理器压缩改为处理器与显卡协同压缩，加快大型谱面的图片加载速度。
+ShowSavedMemoryInfo: 关卡加载时显示贴图压缩节省了多少显存。
+UseLossyCompressionInfo: 使用有损压缩大幅降低显存占用，画质会有轻微下降，适合显存较小的显卡。
+LossyQualityInfo: 有损贴图压缩质量 (10-100)。数值越低越省显存，但瑕疵越明显。
+MultipleOf4Info: 将贴图边长对齐到 4 的倍数，让显卡能够正常启用纹理压缩。
+DivideImageByInfo: 压缩前先将自定义贴图按此倍数缩小 (2 = 宽高减半)。越高越省显存，但清晰度下降。
+DontResizeColliderInfo: 贴图缩放后仍保持装饰物碰撞体为原始大小，依赖命中框的装饰物可正常工作。
+RenderScaleInfo: 以较低分辨率渲染关卡画面后再放大到全屏，可明显减轻显卡压力并提升帧率，但画面会略微变糊。不影响菜单界面，点击判定位置已自动校正。
+DisableShadowsInfo: 在优化器开启时关闭实时阴影，可减少显卡开销并提升帧率。
+OptimizeDecorationUpdateInfo: 缓存装饰物常用数据，减少每帧重复查找的开销。
+OptimizeHitboxDetectionInfo: 只检测真正参与判定的装饰物，跳过无效的碰撞计算。
+OptimizeTileUpdateInfo: 缓存砖块常用数据，减少更新时的多余操作。
+OptimizeMoveTrackInfo: 减少轨道移动动画运行时的重复查找，让高密度移动段更流畅。
+OptimizeRecolorTrackInfo: 跳过没有实际变化的颜色写入，让变色密集段更流畅。
+SkipEventIfPausedInfo: 暂停时跳过向砖块应用事件，减少无谓的后台计算。
+OptimizeEventIconsInfo: 仅在事件图标实际发生变化时才刷新画面。
+OptimizeScnGameUpdateInfo: 精简每帧的核心更新流程，减少重复检查和内存波动。
+OptimizeMoveDecorationsInfo: 集中批量处理装饰物移动事件，降低逐个执行的开销。
+OptimizeFfxDecorationsInfo: 跳过画面外或完全静止的特效装饰物更新。少数复杂特效谱可能出现轻微不同步。
+OptimizeFloorMeshInfo: 复用已生成的砖块形状数据，仅在砖块外形变化时才重新计算。
+OptimizeFiltersInfo: 缓存参数未变化的装饰物滤镜结果，避免每帧重复绘制。动态滤镜（如噪点、雨雪、故障等）仍会正常实时更新。
+FastLoadingInfo: 精简初始化流程（事件应用、对象创建等）以加快关卡加载。
+EnableCustomEasingEngineInfo: 用更轻量的内置动画引擎处理轨道移动、变色和装饰物移动。与上方的单项动画优化互斥。
+OptimizeParticleInfo: 下方粒子优化的总开关。
+OptimizeParticleInactiveInfo: 暂停不可见或未启用的粒子效果，并复用粒子对象以减少卡顿。
+OptimizeParticleCullingInfo: 发射器在可视区域外时暂停粒子模拟。
+OptimizeParticleLodInfo: 多个粒子效果同时出现时自动适当减少粒子数量，以保持帧率稳定。
+OptimizeEventProcessingInfo: 加载时预先将谱面事件分桶，运行时快速跳过无关事件。
+OptimizeEditorMouseDetectionInfo: 按区域快速定位鼠标下的砖块和装饰物，编辑大谱面时选择更跟手。
+OptimizeEditorEventIndicatorsInfo: 仅当选区实际变化时才重绘编辑器事件指示 UI。
+OptimizeHoldRendererInfo: 长条外形未变化时跳过重复绘制，只更新进度填充。
+OptimizeEditorInteractionsInfo: 减少编辑时的多余整谱复制与查找，在事件极多的谱面上操作更顺滑。
+OptimizeEditorPlayTransitionInfo: 保留已加载的贴图和可复用对象，大幅缩短编辑器进入与退出试玩的等待时间。
+OptimizeEditorCameraDragInfo: 拖动或缩放视野时跳过画面外装饰物的刷新，大谱面浏览更流畅，进入画面后立即恢复显示。
+OptimizeEditorSelectionInfo: 加快编辑器内点击切换砖块、选中事件及弹出属性面板的速度。
+EnableTrackAnimationTimelineInfo: 提前整理轨道移动与砖块显隐动画的时间表，播放和拖动进度条时更省性能。
+EnableFastChartLoadingInfo: 并行读取事件与图片、优化纹理查找和创建节奏，大幅缩短大型谱面的加载时间。
+EnableCustomPlaybackEngineInfo: 使用更轻量的自定义播放引擎驱动时间轴与大量装饰物，大幅降低重型谱面的卡顿。修改将在下次加载谱面时生效（游玩中途不可切换）。
+OptimizeDeathResetInfo: 重开时跳过未变化的砖块，并复用长条对象，缩短重开等待。
+OptimizeDecorationResetInfo: 重开时仅对播放期间被改动过的装饰物重跑完整初始化。
+OptimizeOnBeatInfo: 每块砖每拍只执行一次 OnBeat（原版会通过两个循环处理两遍）。
+OptimizeSpectrumInfo: 每帧只计算一次音频频谱，并在指挥、音量跟踪器与背景条之间共享。
+OptimizeHitTextPoolInfo: 判定文字改为按需创建，加快进入关卡的速度并减少闲置占用。
+TrimEngineLoopInfo: 游玩时临时跳过游戏用不到的后台模块（如 3D 物理、VR 等），暂停或退出关卡后自动恢复。
+OptimizeMoveTrackTweensInfo: 惰性、批量地创建 MoveTrack 缓速，避免加载数千个缓速时卡顿。
+BatchMoveDecorationsInfo: 以批量 Transform 更新方式应用 MoveDecorations，而非逐装饰物协程处理。
+CustomLevelReadOptimizationInfo: 使用更快的谱面文件读取方式，减少加载时的临时内存占用。
+FrameSpreadDecorationLoadingInfo: 装饰物分多帧逐步生成而不是一次性完成，防止加载大型谱面时长时间冻结。
+OptimizeLargeLevelLoadingInfo: 加快超大谱面的加载与开局准备，并在日志中记录各阶段耗时方便排查卡顿。
+ChunkedFloorSpawnInfo: 将大谱面的砖块分批激活，避免编辑器单帧卡死；开始游玩前会自动全部就绪。如遇显示异常可单独关闭此项。
+DecorationsPerFrameInfo: 分帧加载开启时每帧生成的装饰物数量 (10-500)。
+EnableDOTweenOptimizationInfo: 提前准备动画对象池，减少密集动画时的内存回收卡顿。
+TweenerCapacityInfo: DOTween Tweener 对象池初始容量 (200-2000)。建议设为接近谱面常见的同时缓速数量。
+SequenceCapacityInfo: DOTween Sequence 对象池初始容量 (50-500)。
+DOTweenDefaultRecyclableInfo: 新建缓速默认可回收，结束后回到对象池而不是被垃圾回收。
+DOTweenDisableSafeModeInfo: 关闭额外的安全检查以略微提速；若个别动画目标被提前销毁，可能会在日志中报错。
+EnableExtremeOptimizationInfo: 将缓速创建等重型操作分散到多帧执行，适用于对象数以万计的极端谱面。
+MaxTweensPerFrameInfo: 极端优化下每帧最多创建的缓速数量 (50-500)。越低帧率越稳，但完全加载越慢。
+BasicMemoryOptimizationInfo: 统一开启场景清理、垃圾回收与引擎内存调优。更多细项可在配置目录中调整。
+EnableVirtualMemoryOptimizationInfo: 把暂时用不到的内存挪到硬盘上的虚拟内存，腾出物理内存。原理与 PCL2 的内存优化相同。仅限 Windows，机械硬盘慎开。
+VmTrimWindowsOnlyHint: 仅限 Windows；机械硬盘用户慎开。
+VmTrimOnLevelLoadInfo: 进入谱面时清理一次内存，释放菜单和上一个谱面占用的部分。
+VmTrimOnEditorEnterInfo: 进入编辑器时清理一次内存。
+OptimizePlayerInputAllocationsInfo: 减少按键检测产生的临时内存，降低由输入引发的微小卡顿。
+OptimizeRDInputAllocationsInfo: 减少刷新按键列表时的临时内存分配。
+OptimizeGameplayAllocationsInfo: 减少游玩时每帧产生的临时内存，降低因回收引发的掉帧。不影响画面与判定。
+RemoveNewsInfo: 隐藏主菜单的新闻面板。
+HideBetaWatermarkInfo: 隐藏测试版本水印。
+ForceDifficultyUIInfo: 在 CLS 关卡中强制显示难度选择UI，原版可能会在部分关卡中隐藏它们。
+AlwaysCountdownInfo: 编辑器试玩开始时也播放倒计时（原版编辑器开始会跳过倒计时）。
+EnablePausePlanetTrailInfo: 打开暂停菜单时保留暂停星球的运动拖尾（原版会将其禁用）。
+EnableCircleArcInfo: 圆弧化转角视觉还原：设定角度范围内的转角使用大圆弧（默认 90°~105°，与原版直角表现一致），可调整范围让钝角转角也获得同样的大圆弧。接近 180° 的直线转角保持原样。
+CircleArcMinAngle: 触发圆弧转角的最小角度
+CircleArcMaxAngle: 触发圆弧转角的最大角度
+ShowAutoplayHintUIInfo: 自动播放时显示屏幕提示浮层。
+CustomAutoplayHintInfo: 用自定义模板替代内置文本来自动播放提示内容。
+MoveAutoplayTextInfo: 解锁自动播放状态文字的位置，可用下方 X/Y 滑条任意移动。
+EnableJudgeTextCustomizationInfo: "自定义判定文本 (Perfect、TooEarly...)，支持 {offset} 显示精确偏移。"
+EnableLegacyPauseFixInfo: (此项已不再适用 但它仍然保留) 恢复 v2.9.3 版本的暂停逻辑，兼容旧谱面与模组。
+EnableNoFailTooEarlyInfo: 不死模式下，致死装饰物的碰撞自动转为“太快了”(TooEarly)判定而非直接死亡。
+ScaleFilterSpeedWithPitchInfo: 特效动画速度随音高(播放倍速)变化，变速时视觉效果保持同步。
+FixCameraRelativeDragInfo: 修复编辑器中相机旋转/缩放后装饰物拖拽偏移的问题。
+PortalTravelFixInfo: 关卡转场进行中时忽略重复的传送门触发，防止状态错乱。
+FixEditorPlayResetMistakesInfo: 从编辑器开始试玩时正确重置失误计数。
+FixTurnaroundConditionInfo: 折返检测条件与 v2.9.8 行为保持一致，修复边界情况下的折返误判。
+FixDecorationPlaceholderTreeInfo: 修复 3.3.1 及以上版本中，游玩特效谱死亡重开后部分装饰物变成默认占位大树的问题。
+FixJudgeRotationInfo: 修复单人模式下判定文本不旋转的问题。
+FixCoopPauseLockInfo: 合作模式下为每位玩家独立应用暂停节拍锁定，而非全局锁定。
+ForceAngleDataInfo: 旧谱面的角度数据按原样读取，不再自动修正。
+UseILPatchInfo: 开启后直接改写代码路径，开销最低；关闭则使用常规兼容补丁，与其它模组兼容更稳妥。
+IgnoreRequiredModsInfo: 跳过必需模组检查，允许未安装全部列出的模组就加入大厅。可能导致功能缺失或崩溃。
+EnableHitSoundPitchInfo: 打击音效跟随音乐 pitch/速度设置，而不是固定音高播放。
+EnableAsyncInputInfo: 通过高精度系统计时器提高音频时间精度、降低输入延迟。建议高 BPM / 高密度谱面开启。
+EnableLobbyMusicPatchInfo: 启用下方的大厅音乐自定义。部分更改可能需要重新进入大厅才能完全生效。
+EnableCustomBpmInfo: 覆盖大厅音乐同步使用的 BPM。
+LobbyFastMusicInfo: 游戏倍速高于 1x 时大厅改用单独的高速音乐。
+LobbyCustomMusicInfo: 用下方配置的自定义音频文件替换大厅音乐。
+EnableEditorShortcutsInfo: 为编辑器添加装饰物选择与导航快捷键（见下方列表）。
+CameraFollowOnFloorSelectInfo: 使用 Go To Floor / Select All Floors 时编辑器镜头跟随到所选砖块。
+EditorPauseAllowedInfo: 允许在编辑器自动播放时暂停/恢复。
+EditorPauseEnabledInfo: 编辑器自动播放时启用下方自定义暂停键。
+EnableEditorFloorOptimizationInfo: 下方编辑器砖块性能优化的总开关。编辑超长谱面时推荐开启。
+IncrementalFloorInsertInfo: 插入/删除砖块时只处理附近砖块，而不是重建整个关卡。
+RangeBasedRedrawInfo: 编辑后只重绘受影响范围内的长条/星球/数字，而不是全部重绘。
+SkipRedundantRemakePathInfo: 砖块位置和形状没有变化时，跳过多余的轨道重建。
+OptimizeOffsetFloorEventsInfo: 优化批量偏移事件时的查找效率，避免重复扫描整张谱面。
+SkipApplyEventsOnInsertInfo: 增删砖块后不重新计算整谱事件，大幅加快超长谱面编辑；插入点附近的特效如需刷新可重新选中砖块或试玩一次。
+OptimizeDecorationShaderCache: 装饰物渲染缓存
+OptimizeDecorationShaderCacheInfo: 跳过颜色、透明度或显隐未变化的静止装饰物写入，显著减轻静态叠图谱的负担。带遮罩的装饰物不受影响。
+EnableStaticDecorationBatching: 静态装饰物合批渲染（实验性）
+EnableStaticDecorationBatchingInfo: 将大量静止且无滤镜的装饰物合并绘制，显著减少画面提交开销。需配合自定义缓速引擎使用；如出现位置或层级异常可关闭。
+HitchGuard: 卡顿防护（实验性）
+EnableShaderWarmup: Shader 预热
+EnableShaderWarmupInfo: 加载结束后分几帧提前准备好本关用到的特效，减少游玩中首次触发滤镜时的瞬间卡顿。不改变画面效果。
+EnableHitchWatchdog: 卡顿诊断
+EnableHitchWatchdogInfo: 帧耗时超过阈值时在日志中记录卡顿信息，便于排查问题。仅作记录，不影响游戏运行。
+HitchThreshold: 卡顿阈值（毫秒）
+HitchThresholdInfo: 帧耗时超过该毫秒数时记录一次卡顿。默认 33ms（帧时长于 33ms 即记录）；调低更敏感，调高只记录严重卡顿。
+EnableJitWarmup: JIT 预热
+EnableJitWarmupInfo: 进入游玩前提前准备常用逻辑，减少开局或高密度段落首次执行时的轻微卡顿。
+NavCore: 核心优化
+NavWorkflow: 加载与编辑器
+NavExperience: 界面与音效
+NavCompat: 兼容与修复
+NavAppearance: 外观与系统
+ThemeMode: 主题模式
+ThemeDark: 深色
+ThemeLight: 浅色
+MaterialYouSeed: Material You 种子色
+CustomSeedHex: 自定义色值
+UiScale: 界面缩放
+CornerScale: 圆角比例
+AnimationSpeed: 动画速度
+OpenConfigFolder: 打开配置目录
+ConfigFolderLabel: 配置文件
+CorePillarCompression: 装饰与图形压缩
+CorePillarEasing: 自定义缓速引擎
+CorePillarPlayback: 自定义播放引擎
+CorePillarFerrite: 内存优化引擎
+FerriteCoreSubtitle: 统一内存回收与引擎调优（FerriteCore）
+PlaybackRequiresEasingNote: 以自定义缓速引擎为前置（开启时自动联动启用）。
+PlaybackManagedNote: 已启用时间轴加速、虚拟装饰物、合批绘制与遮挡剔除。
+AdvancedGameplayTuning: 进阶帧率微调
+LoadingSectionTitle: 谱面与资源加载
+
+VersionCopied: 已复制
+UpgradeMessage_2_1_3_snapshot2: "Iridium 已完成 UI 重构，同时优化了部分用户体验并合并整理了相关功能。\n\n配置文件已迁移为 YAML 格式（旧配置会自动迁移），如遇异常可在“外观与系统”中点击“打开配置目录”查看。"

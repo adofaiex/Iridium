@@ -2,31 +2,25 @@
     <Resources>
         <Reference path="@Colors.iml" />
 
-        <!-- 搜索结果卡片样式：必须在 Resources 直接子级（Template 内的 Style 不会被注册） -->
         <Style name="searchResultBtn" on=".searchResultBtn">
-            <Setter property="background" value="#1E2023" />
-            <Setter property="color" value="#F1F3F5" />
-            <Setter property="radius" value="8" />
-            <Setter property="padding" value="8,8,8,8" />
+            <Setter property="background" value="var(--md-sys-color-surface-container-high)" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-medium)" />
+            <Setter property="padding" value="10,14,10,14" />
             <Setter property="align" value="left" />
-        </Style>
-
-        <!-- Tab bar: equal-width segmented control (flexGrow shares the row evenly). -->
-        <Style name="tab" on=".tab">
-            <Setter property="flexGrow" value="1" />
-            <Setter property="height" value="34" />
             <Setter property="fontSize" value="13" />
         </Style>
 
-        <!-- Disabled option (e.g. UMM implementation when not loaded by UMM). -->
         <Style name="disabledBtn" on=".disabledBtn">
-            <Setter property="background" value="#26272B" />
-            <Setter property="color" value="#5A5C60" />
-            <Setter property="radius" value="8" />
+            <Setter property="background" value="var(--md-sys-color-surface-container)" />
+            <Setter property="color" value="var(--md-sys-color-outline)" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-medium)" />
+            <Setter property="padding" value="8,14,8,14" />
+            <Setter property="fontSize" value="13" />
         </Style>
 
         <Template name="LangBtn">
-            <Button text={item.displayName} class={settings.language == item.key ? 'primary' : 'element'} on-click="OnLanguageClick(item.key)" />
+            <Button text={item.displayName} icon={settings.language == item.key ? 'check' : ''} class={settings.language == item.key ? 'md3-chip-active' : 'md3-chip'} on-click="OnLanguageClick(item.key)" />
         </Template>
 
         <Template name="SearchResultBtn">
@@ -34,49 +28,53 @@
         </Template>
     </Resources>
 
-    <VBox class="padding">
-        <!-- Global search: always on top; while searching, tabs & content are
-             replaced entirely by the result list -->
-        <HBox align="center">
-            <TextField value={settings.searchQuery} on-changed="OnSearchChanged" hint={localize('SearchHint')} width="280" />
-            {settings.IsSearching && <Icon type="error" on-click="OnSearchClear" />}
-        </HBox>
+    <!-- Android 14/15 Tablet MD3 Two-Pane Settings Layout -->
+    <HBox class="padding" gap="14">
+        <!-- Left Navigation Rail -->
+        <VBox class="md3-rail" width="192" gap="3">
+            <VBox gap="4">
+                <Text text="Iridium" class="text-title" />
+                <Button text={getVersion()} class={isVersionCopied() ? 'md3-chip-active' : 'md3-chip'} on-click="OnCopyVersion" />
+            </VBox>
+            <Spacer height="10" />
 
-        {!settings.IsSearching && <>
-            <!-- Tab bar -->
-            <HBox>
-                <Button text={localize('GeneralSettings')} style="tab" class={settings.currentTab == 'general' ? 'primary' : 'element'} on-click="OnTabClick('general')" />
-                <Button text={localize('OptimizerSettings')} style="tab" class={settings.currentTab == 'optimizer' ? 'primary' : 'element'} on-click="OnTabClick('optimizer')" />
-                <Button text={localize('EditorSettings')} style="tab" class={settings.currentTab == 'editor' ? 'primary' : 'element'} on-click="OnTabClick('editor')" />
-                <Button text={localize('CompatibilitySettings')} style="tab" class={settings.currentTab == 'compatibility' ? 'primary' : 'element'} on-click="OnTabClick('compatibility')" />
-                <Button text={localize('AudioSettings')} style="tab" class={settings.currentTab == 'audio' ? 'primary' : 'element'} on-click="OnTabClick('audio')" />
-                <Fill />
-                <Text text={"Iridium " + getVersion()} style="text-secondary" />
+            <Button text={localize('NavCore')} icon="speed" class={settings.currentTab == 'core' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('core')" />
+            <Button text={localize('NavWorkflow')} icon="edit" class={settings.currentTab == 'workflow' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('workflow')" />
+            <Button text={localize('NavExperience')} icon="audio" class={settings.currentTab == 'experience' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('experience')" />
+            <Button text={localize('NavCompat')} icon="bug" class={settings.currentTab == 'compatibility' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('compatibility')" />
+            <Button text={localize('NavAppearance')} icon="palette" class={settings.currentTab == 'appearance' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('appearance')" />
+
+            <Fill />
+            <Separator />
+            <Text text={getAsyncStatus()} class="text-secondary" />
+        </VBox>
+
+        <!-- Right Main Content Pane -->
+        <VBox gap="12" flexGrow="1">
+            <!-- Docked Pill Search Bar -->
+            <HBox class="md3-search" align="center" gap="10">
+                <Icon type="search" size="16" />
+                <TextField class="md3-search-input" value={settings.searchQuery} on-changed="OnSearchChanged" hint={localize('SearchHint')} flexGrow="1" />
+                {settings.IsSearching && <Button text="×" class="md3-chip" on-click="OnSearchClear" width="32" />}
             </HBox>
 
-            <!-- Content area -->
-            <View class="background">
-                <ScrollView scrollPosition="contentScroll" height="480">
-                    {settings.currentTab == 'general' && <Reference path="@General.iml" />}
-                    {settings.currentTab == 'optimizer' && <Reference path="@Optimizer.iml" />}
-                    {settings.currentTab == 'editor' && <Reference path="@Editor.iml" />}
+            {!settings.IsSearching && <ScrollView scrollPosition="contentScroll">
+                <VBox gap="14">
+                    {settings.currentTab == 'core' && <Reference path="@CoreOptimizer.iml" />}
+                    {settings.currentTab == 'workflow' && <Reference path="@Workflow.iml" />}
+                    {settings.currentTab == 'experience' && <Reference path="@Experience.iml" />}
                     {settings.currentTab == 'compatibility' && <Reference path="@Compatibility.iml" />}
-                    {settings.currentTab == 'audio' && <Reference path="@Audio.iml" />}
-                </ScrollView>
-            </View>
-        </>}
+                    {settings.currentTab == 'appearance' && <Reference path="@Appearance.iml" />}
+                </VBox>
+            </ScrollView>}
 
-        {settings.IsSearching && <View class="background">
-            <ScrollView scrollPosition="searchScroll" height="480">
-                <VBox gap="4">
-                    <Text text={localize('SearchResults')} style="subtitle" />
-                    {getSearchResults().length == 0 && <Text text={localize('SearchNoResults')} style="text-secondary" />}
+            {settings.IsSearching && <ScrollView scrollPosition="searchScroll">
+                <VBox gap="4" class="md3-group-single">
+                    <Text text={localize('SearchResults')} class="text-subtitle" />
+                    {getSearchResults().length == 0 && <Text text={localize('SearchNoResults')} class="text-secondary" />}
                     <ForEach items={getSearchResults()} template="SearchResultBtn" />
                 </VBox>
-            </ScrollView>
-        </View>}
-
-        <!-- Async processing status -->
-        <Text text={getAsyncStatus()} style="text-secondary" />
-    </VBox>
+            </ScrollView>}
+        </VBox>
+    </HBox>
 </Iris>

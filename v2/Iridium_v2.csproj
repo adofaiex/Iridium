@@ -24,6 +24,7 @@
 
 	<ItemGroup>
 		<Compile Include="..\shared\Playback\*.cs" Link="Shared\Playback\%(Filename)%(Extension)" />
+		<Compile Include="..\shared\Config\*.cs" Link="Shared\Config\%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -32,6 +33,7 @@
 		</ProjectReference>
 		<ProjectReference Include="..\runtime\mono\Iridium.Runtime.Mono.csproj" ReferenceOutputAssembly="false" />
 		<ProjectReference Include="..\runtime\il2cpp\Iridium.Runtime.Il2Cpp.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\architectury\Iris.Iml\Iris.Iml.csproj" />
 		<Reference Include="0Harmony">
 			<HintPath>..\lib\ModManager\0Harmony.dll</HintPath>
 		</Reference>
@@ -309,12 +311,13 @@
 			<OutDir>$(ProjectDir)..\out\v2\</OutDir>
 		</PropertyGroup>
 		<MakeDir Directories="$(OutDir)" />
-		<MakeDir Directories="$(OutDir)Resources" />
+		<MakeDir Directories="$(OutDir)resources" />
 		<ItemGroup>
 			<FilesToCopy Include="$(OutputPath)$(AssemblyName).dll" />
 			<FilesToCopy Include="$(OutputPath)Iridium.Runtime.Abstractions.dll" Condition="Exists('$(OutputPath)Iridium.Runtime.Abstractions.dll')" />
 			<FilesToCopy Include="$(ProjectDir)..\bin\runtime\mono\Iridium.Runtime.Mono.dll" Condition="Exists('$(ProjectDir)..\bin\runtime\mono\Iridium.Runtime.Mono.dll')" />
 			<FilesToCopy Include="$(ProjectDir)..\bin\runtime\il2cpp\Iridium.Runtime.Il2Cpp.dll" Condition="Exists('$(ProjectDir)..\bin\runtime\il2cpp\Iridium.Runtime.Il2Cpp.dll')" />
+			<FilesToCopy Include="$(OutputPath)Iris.Iml.dll" Condition="Exists('$(OutputPath)Iris.Iml.dll')" />
 		<FilesToCopy Include="$(ProjectDir)..\bin\loaders\umm\$(TargetFramework)\Iridium.Loader.UMM.dll"
 						 Condition="Exists('$(ProjectDir)..\bin\loaders\umm\$(TargetFramework)\Iridium.Loader.UMM.dll')" />
 			<FilesToCopy Include="$(ProjectDir)..\bin\loaders\melon\$(TargetFramework)\Iridium.Loader.Melon.dll"
@@ -337,7 +340,7 @@
 		     same-second build could ship the previous build's loader next to a freshly
 		     compiled Iridium.dll. Resources stay skipped when equal. -->
 		<Copy SourceFiles="@(FilesToCopy)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="false" ContinueOnError="true" />
-		<Copy SourceFiles="@(ResourceFiles)" DestinationFolder="$(OutDir)Resources\%(RecursiveDir)" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(ResourceFiles)" DestinationFolder="$(OutDir)resources\%(RecursiveDir)" SkipUnchangedFiles="true" />
 		<Message Text="Files copied to: $(OutDir)" Importance="high" />
 	</Target>
 	<PropertyGroup>
@@ -371,13 +374,13 @@
 			<ModsDir Condition="'$(Loader)' == 'MlWithUMMBridge'">$(GameDir)\UMMMods\$(AssemblyName)\</ModsDir>
 		</PropertyGroup>
 		<MakeDir Directories="$(ModsDir)" />
-		<MakeDir Directories="$(ModsDir)Resources" />
+		<MakeDir Directories="$(ModsDir)resources" />
 		<ItemGroup>
-			<ModFiles Include="$(ProjectDir)..\out\v2\*.*" Exclude="$(ProjectDir)..\out\v2\Resources\**\*" />
-			<ModResourceFiles Include="$(ProjectDir)..\out\v2\Resources\**\*" Exclude="$(ProjectDir)..\out\v2\Resources\**\*\" />
+			<ModFiles Include="$(ProjectDir)..\out\v2\*.*" Exclude="$(ProjectDir)..\out\v2\resources\**\*" />
+			<ModResourceFiles Include="$(ProjectDir)..\out\v2\resources\**\*" Exclude="$(ProjectDir)..\out\v2\resources\**\*\" />
 		</ItemGroup>
 		<Copy SourceFiles="@(ModFiles)" DestinationFolder="$(ModsDir)" SkipUnchangedFiles="true" />
-		<Copy SourceFiles="@(ModResourceFiles)" DestinationFolder="$(ModsDir)Resources\%(RecursiveDir)" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(ModResourceFiles)" DestinationFolder="$(ModsDir)resources\%(RecursiveDir)" SkipUnchangedFiles="true" />
 		<Message Text="Mod deployed to: $(ModsDir)" Importance="high" />
 		<Exec Command="&quot;$(GameExePath)&quot; &amp;" WorkingDirectory="$(GameDir)" IgnoreExitCode="true" Condition="'$(AutoLaunchGame)' == 'true' And $([MSBuild]::IsOSPlatform('Linux'))" />
 		<Exec Command="start &quot;&quot; &quot;$(GameExePath)&quot;" IgnoreExitCode="true" Condition="'$(AutoLaunchGame)' == 'true' And $([MSBuild]::IsOSPlatform('Windows'))" />

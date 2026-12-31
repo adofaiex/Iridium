@@ -5,7 +5,7 @@
             <ArrowButton direction={settings.expandRenderingOpts ? 'down' : 'right'} on-click="OnSectionToggle('rendering')" />
             <Text text={localize('RenderingOptimizations')} style="subtitle" />
         </HBox>
-        {settings.expandRenderingOpts && <View class="background">
+        {settings.expandRenderingOpts && <VBox gap="4">
         <HBox align="center">
             <Text text={optLabel('OptimizeDecorationUpdate')} style="label" />
             <Icon type="information" on-click="OnInfoToggle('OptimizeDecorationUpdate')" />
@@ -122,13 +122,13 @@
         </HBox>
         {isInfoExpanded('OptimizeSpectrum') && <Text text={localize('OptimizeSpectrumInfo')} style="hint" />}
 
-        </View>}
+        </VBox>}
 
         <HBox align="center">
             <ArrowButton direction={settings.expandTweenOpts ? 'down' : 'right'} on-click="OnSectionToggle('tween')" />
             <Text text={localize('CorePerformanceOptimizations')} style="subtitle" />
         </HBox>
-        {settings.expandTweenOpts && <View class="background">
+        {settings.expandTweenOpts && <VBox gap="4">
         <HBox align="center">
             <Text text={optLabel('OptimizeGameplayAllocations')} style="label" />
             <Icon type="information" on-click="OnInfoToggle('OptimizeGameplayAllocations')" />
@@ -154,6 +154,6 @@
             <Switch value={settings.optimizer.optimizeRDInputAllocations} on-changed="OnOptimizeRDInputAllocationsToggled" />
         </HBox>
         {isInfoExpanded('OptimizeRDInputAllocations') && <Text text={localize('OptimizeRDInputAllocationsInfo')} style="hint" />}
-        </View>}
+        </VBox>}
     </VBox>
 </Iris>

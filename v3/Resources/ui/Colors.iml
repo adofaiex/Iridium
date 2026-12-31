@@ -1,59 +1,258 @@
 <Iris>
     <Resources>
-        <!-- ════════════════════════════════════════════════════ -->
-        <!-- Iridium Theme Colors — Edit here to retheme the UI -->
-        <!-- ════════════════════════════════════════════════════ -->
-
-        <!-- ── Backgrounds ──────────────────────────────────── -->
+        <!-- Material Design 3 / Material You live semantic tokens -->
         <Style name="bg-default" on=".bg-default">
-            <Setter property="background" value="#151617" />
+            <Setter property="background" value="var(--md-sys-color-surface-container-low)" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-large)" />
         </Style>
         <Style name="bg-alt" on=".bg-alt">
-            <Setter property="background" value="#0D0E0F" />
+            <Setter property="background" value="var(--md-sys-color-surface-container-lowest)" />
         </Style>
         <Style name="bg-input" on=".bg-input">
-            <Setter property="background" value="#151719" />
+            <Setter property="background" value="var(--md-sys-color-surface-container-highest)" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-medium)" />
         </Style>
-
-        <!-- ── Separator ───────────────────────────────────── -->
         <Style name="bg-separator" on=".bg-separator">
-            <Setter property="background" value="#20FFFFFF" />
+            <Setter property="background" value="var(--md-sys-color-outline-variant)" />
         </Style>
 
-        <!-- ── Text Colors ─────────────────────────────────── -->
+        <!-- Typography (compact airy desktop MD3 scale) -->
         <Style name="text-title" on=".text-title">
-            <Setter property="color" value="#F8F9FA" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="fontSize" value="17" />
         </Style>
         <Style name="text-subtitle" on=".text-subtitle">
-            <Setter property="color" value="#F1F3F5" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="fontSize" value="13" />
         </Style>
         <Style name="text-normal" on=".text-normal">
-            <Setter property="color" value="#E9ECEF" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="fontSize" value="12" />
         </Style>
         <Style name="text-secondary" on=".text-secondary">
-            <Setter property="color" value="#7D7E7F" />
+            <Setter property="color" value="var(--md-sys-color-on-surface-variant)" />
+            <Setter property="fontSize" value="11" />
+        </Style>
+        <Style name="title" on=".title">
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="fontSize" value="17" />
+        </Style>
+        <Style name="subtitle" on=".subtitle">
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="fontSize" value="13" />
+        </Style>
+        <Style name="label" on=".label">
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="hint" on=".hint">
+            <Setter property="color" value="var(--md-sys-color-on-surface-variant)" />
+            <Setter property="fontSize" value="11" />
+        </Style>
+        <Style name="background" on=".background">
+            <Setter property="background" value="var(--md-sys-color-surface-container)" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-large)" />
+            <Setter property="padding" value="10,12,10,12" />
+        </Style>
+        <Style name="padding" on=".padding">
+            <Setter property="padding" value="12,12,12,12" />
         </Style>
 
-        <!-- ── Interactive Elements ────────────────────────── -->
-        <!-- primary accent (currently rose/pink) -->
+        <!-- Interactive buttons, Compose FilterChips & SegmentedButtons -->
         <Style name="primary" on=".primary">
-            <Setter property="background" value="#D973A5" />
-            <Setter property="color" value="#FFFFFF" />
-            <Setter property="radius" value="8" />
+            <Setter property="background" value="var(--md-sys-color-primary)" />
+            <Setter property="color" value="var(--md-sys-color-on-primary)" />
+            <Setter property="radius" value="16" />
+            <Setter property="height" value="30" />
+            <Setter property="padding" value="6,14,6,14" />
+            <Setter property="fontSize" value="12" />
         </Style>
-        <!-- default element (dark gray) -->
         <Style name="element" on=".element">
-            <Setter property="background" value="#313338" />
-            <Setter property="color" value="#E9ECEF" />
+            <Setter property="background" value="var(--md-sys-color-surface-container-high)" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="radius" value="10" />
+            <Setter property="height" value="30" />
+            <Setter property="padding" value="6,12,6,12" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="md3-tonal" on=".md3-tonal">
+            <Setter property="background" value="var(--md-sys-color-secondary-container)" />
+            <Setter property="color" value="var(--md-sys-color-on-secondary-container)" />
+            <Setter property="radius" value="16" />
+            <Setter property="height" value="30" />
+            <Setter property="padding" value="6,14,6,14" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="md3-chip" on=".md3-chip">
+            <Setter property="background" value="#00000000" />
+            <Setter property="color" value="var(--md-sys-color-on-surface-variant)" />
+            <Setter property="borderColor" value="var(--md-sys-color-outline-variant)" />
+            <Setter property="borderWidth" value="1" />
             <Setter property="radius" value="8" />
+            <Setter property="height" value="28" />
+            <Setter property="padding" value="4,10,4,10" />
+            <Setter property="fontSize" value="11" />
+        </Style>
+        <Style name="md3-chip-active" on=".md3-chip-active">
+            <Setter property="background" value="var(--md-sys-color-secondary-container)" />
+            <Setter property="color" value="var(--md-sys-color-on-secondary-container)" />
+            <Setter property="radius" value="8" />
+            <Setter property="height" value="28" />
+            <Setter property="padding" value="4,10,4,10" />
+            <Setter property="fontSize" value="11" />
+        </Style>
+        <Style name="md3-seg-left" on=".md3-seg-left">
+            <Setter property="background" value="#00000000" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="borderColor" value="var(--md-sys-color-outline-variant)" />
+            <Setter property="borderWidth" value="1" />
+            <Setter property="radius" value="14,4,4,14" />
+            <Setter property="height" value="30" />
+            <Setter property="padding" value="4,12,4,12" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="md3-seg-left-active" on=".md3-seg-left-active">
+            <Setter property="background" value="var(--md-sys-color-secondary-container)" />
+            <Setter property="color" value="var(--md-sys-color-on-secondary-container)" />
+            <Setter property="radius" value="14,4,4,14" />
+            <Setter property="height" value="30" />
+            <Setter property="padding" value="4,12,4,12" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="md3-seg-right" on=".md3-seg-right">
+            <Setter property="background" value="#00000000" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="borderColor" value="var(--md-sys-color-outline-variant)" />
+            <Setter property="borderWidth" value="1" />
+            <Setter property="radius" value="4,14,14,4" />
+            <Setter property="height" value="30" />
+            <Setter property="padding" value="4,12,4,12" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="md3-seg-right-active" on=".md3-seg-right-active">
+            <Setter property="background" value="var(--md-sys-color-secondary-container)" />
+            <Setter property="color" value="var(--md-sys-color-on-secondary-container)" />
+            <Setter property="radius" value="4,14,14,4" />
+            <Setter property="height" value="30" />
+            <Setter property="padding" value="4,12,4,12" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="md3-warning-banner" on=".md3-warning-banner">
+            <Setter property="background" value="var(--md-sys-color-error-container)" />
+            <Setter property="radius" value="12" />
+            <Setter property="padding" value="8,12,8,12" />
+        </Style>
+        <Style name="md3-warning-text" on=".md3-warning-text">
+            <Setter property="color" value="var(--md-sys-color-on-error-container)" />
+            <Setter property="fontSize" value="11" />
         </Style>
 
-        <!-- ── Misc ────────────────────────────────────────── -->
+        <!-- Compact Desktop Navigation Rail & RikkaHub M3 Expressive Surfaces -->
+        <Style name="md3-rail" on=".md3-rail">
+            <Setter property="background" value="var(--md-sys-color-surface-container-low)" />
+            <Setter property="radius" value="16" />
+            <Setter property="padding" value="12,10,12,10" />
+        </Style>
+        <Style name="md3-nav" on=".md3-nav">
+            <Setter property="background" value="#00000000" />
+            <Setter property="color" value="var(--md-sys-color-on-surface-variant)" />
+            <Setter property="radius" value="17" />
+            <Setter property="height" value="34" />
+            <Setter property="padding" value="5,12,5,12" />
+            <Setter property="align" value="left" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="md3-nav-active" on=".md3-nav-active">
+            <Setter property="background" value="var(--md-sys-color-secondary-container)" />
+            <Setter property="color" value="var(--md-sys-color-on-secondary-container)" />
+            <Setter property="radius" value="17" />
+            <Setter property="height" value="34" />
+            <Setter property="padding" value="5,12,5,12" />
+            <Setter property="align" value="left" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="md3-section-label" on=".md3-section-label">
+            <Setter property="color" value="var(--md-sys-color-primary)" />
+            <Setter property="fontSize" value="11" />
+            <Setter property="textMargin" value="4" />
+        </Style>
+        <Style name="md3-card" on=".md3-card">
+            <Setter property="background" value="var(--md-sys-color-surface-container)" />
+            <Setter property="radius" value="14" />
+            <Setter property="padding" value="10,14,10,14" />
+        </Style>
+        <Style name="md3-group-single" on=".md3-group-single">
+            <Setter property="background" value="var(--md-sys-color-surface-container)" />
+            <Setter property="radius" value="14" />
+            <Setter property="padding" value="10,14,10,14" />
+        </Style>
+        <Style name="md3-group-top" on=".md3-group-top">
+            <Setter property="background" value="var(--md-sys-color-surface-container)" />
+            <Setter property="radius" value="14,14,4,4" />
+            <Setter property="padding" value="9,14,9,14" />
+        </Style>
+        <Style name="md3-group-mid" on=".md3-group-mid">
+            <Setter property="background" value="var(--md-sys-color-surface-container)" />
+            <Setter property="radius" value="4" />
+            <Setter property="padding" value="9,14,9,14" />
+        </Style>
+        <Style name="md3-group-bottom" on=".md3-group-bottom">
+            <Setter property="background" value="var(--md-sys-color-surface-container)" />
+            <Setter property="radius" value="4,4,14,14" />
+            <Setter property="padding" value="9,14,9,14" />
+        </Style>
+        <Style name="md3-hero-on" on=".md3-hero-on">
+            <Setter property="background" value="var(--md-sys-color-primary-container)" />
+            <Setter property="color" value="var(--md-sys-color-on-primary-container)" />
+            <Setter property="radius" value="18" />
+            <Setter property="padding" value="12,16,12,16" />
+        </Style>
+        <Style name="md3-hero-off" on=".md3-hero-off">
+            <Setter property="background" value="var(--md-sys-color-surface-container-highest)" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="radius" value="18" />
+            <Setter property="padding" value="12,16,12,16" />
+        </Style>
+        <Style name="md3-hero" on=".md3-hero">
+            <Setter property="background" value="var(--md-sys-color-surface-container-high)" />
+            <Setter property="radius" value="18" />
+            <Setter property="padding" value="12,16,12,16" />
+        </Style>
+        <Style name="md3-hero-active" on=".md3-hero-active">
+            <Setter property="background" value="var(--md-sys-color-primary-container)" />
+            <Setter property="color" value="var(--md-sys-color-on-primary-container)" />
+            <Setter property="radius" value="18" />
+            <Setter property="padding" value="12,16,12,16" />
+        </Style>
+        <Style name="md3-search" on=".md3-search">
+            <Setter property="background" value="var(--md-sys-color-surface-container-high)" />
+            <Setter property="radius" value="18" />
+            <Setter property="height" value="36" />
+            <Setter property="padding" value="4,12,4,12" />
+        </Style>
+        <Style name="md3-search-input" on=".md3-search-input">
+            <Setter property="background" value="#00000000" />
+            <Setter property="borderWidth" value="0" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="hintColor" value="var(--md-sys-color-on-surface-variant)" />
+            <Setter property="height" value="26" />
+            <Setter property="fontSize" value="12" />
+        </Style>
+        <Style name="md3-badge" on=".md3-badge">
+            <Setter property="background" value="var(--md-sys-color-tertiary-container)" />
+            <Setter property="color" value="var(--md-sys-color-on-tertiary-container)" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-small)" />
+            <Setter property="padding" value="3,8,3,8" />
+            <Setter property="fontSize" value="11" />
+        </Style>
+        <Style name="indent" on=".indent">
+            <Setter property="margin" value="14" />
+        </Style>
         <Style name="bg-element-border" on=".bg-element-border">
-            <Setter property="background" value="#494F5C" />
+            <Setter property="background" value="var(--md-sys-color-outline-variant)" />
         </Style>
         <Style name="bg-textfield-border" on=".bg-textfield-border">
-            <Setter property="background" value="#222326" />
+            <Setter property="background" value="var(--md-sys-color-outline-variant)" />
         </Style>
     </Resources>
 </Iris>

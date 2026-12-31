@@ -1,0 +1,80 @@
+<Iris>
+    <Resources>
+        <Reference path="@Colors.iml" />
+
+        <Style name="searchResultBtn" on=".searchResultBtn">
+            <Setter property="background" value="var(--md-sys-color-surface-container-high)" />
+            <Setter property="color" value="var(--md-sys-color-on-surface)" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-medium)" />
+            <Setter property="padding" value="10,14,10,14" />
+            <Setter property="align" value="left" />
+            <Setter property="fontSize" value="13" />
+        </Style>
+
+        <Style name="disabledBtn" on=".disabledBtn">
+            <Setter property="background" value="var(--md-sys-color-surface-container)" />
+            <Setter property="color" value="var(--md-sys-color-outline)" />
+            <Setter property="radius" value="var(--md-sys-shape-corner-medium)" />
+            <Setter property="padding" value="8,14,8,14" />
+            <Setter property="fontSize" value="13" />
+        </Style>
+
+        <Template name="LangBtn">
+            <Button text={item.displayName} icon={settings.language == item.key ? 'check' : ''} class={settings.language == item.key ? 'md3-chip-active' : 'md3-chip'} on-click="OnLanguageClick(item.key)" />
+        </Template>
+
+        <Template name="SearchResultBtn">
+            <Button text={item.title} class="searchResultBtn" on-click="OnSearchResultClick(item.jumpKey)" />
+        </Template>
+    </Resources>
+
+    <!-- Android 14/15 Tablet MD3 Two-Pane Settings Layout -->
+    <HBox class="padding" gap="14">
+        <!-- Left Navigation Rail -->
+        <VBox class="md3-rail" width="192" gap="3">
+            <VBox gap="4">
+                <Text text="Iridium" class="text-title" />
+                <Button text={getVersion()} class={isVersionCopied() ? 'md3-chip-active' : 'md3-chip'} on-click="OnCopyVersion" />
+            </VBox>
+            <Spacer height="10" />
+
+            <Button text={localize('NavCore')} icon="speed" class={settings.currentTab == 'core' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('core')" />
+            <Button text={localize('NavWorkflow')} icon="edit" class={settings.currentTab == 'workflow' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('workflow')" />
+            <Button text={localize('NavExperience')} icon="audio" class={settings.currentTab == 'experience' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('experience')" />
+            <Button text={localize('NavCompat')} icon="bug" class={settings.currentTab == 'compatibility' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('compatibility')" />
+            <Button text={localize('NavAppearance')} icon="palette" class={settings.currentTab == 'appearance' ? 'md3-nav-active' : 'md3-nav'} on-click="OnTabClick('appearance')" />
+
+            <Fill />
+            <Separator />
+            <Text text={getAsyncStatus()} class="text-secondary" />
+        </VBox>
+
+        <!-- Right Main Content Pane -->
+        <VBox gap="12" flexGrow="1">
+            <!-- Docked Pill Search Bar -->
+            <HBox class="md3-search" align="center" gap="10">
+                <Icon type="search" size="16" />
+                <TextField class="md3-search-input" value={settings.searchQuery} on-changed="OnSearchChanged" hint={localize('SearchHint')} flexGrow="1" />
+                {settings.IsSearching && <Button text="×" class="md3-chip" on-click="OnSearchClear" width="32" />}
+            </HBox>
+
+            {!settings.IsSearching && <ScrollView scrollPosition="contentScroll">
+                <VBox gap="14">
+                    {settings.currentTab == 'core' && <Reference path="@CoreOptimizer.iml" />}
+                    {settings.currentTab == 'workflow' && <Reference path="@Workflow.iml" />}
+                    {settings.currentTab == 'experience' && <Reference path="@Experience.iml" />}
+                    {settings.currentTab == 'compatibility' && <Reference path="@Compatibility.iml" />}
+                    {settings.currentTab == 'appearance' && <Reference path="@Appearance.iml" />}
+                </VBox>
+            </ScrollView>}
+
+            {settings.IsSearching && <ScrollView scrollPosition="searchScroll">
+                <VBox gap="4" class="md3-group-single">
+                    <Text text={localize('SearchResults')} class="text-subtitle" />
+                    {getSearchResults().length == 0 && <Text text={localize('SearchNoResults')} class="text-secondary" />}
+                    <ForEach items={getSearchResults()} template="SearchResultBtn" />
+                </VBox>
+            </ScrollView>}
+        </VBox>
+    </HBox>
+</Iris>

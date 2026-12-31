@@ -1,17 +1,31 @@
 using System;
 using System.IO;
+using Iridium.Config;
 using UnityEngine;
 
 namespace Iridium
 {
     public static class ResourceLoader
     {
+        private static string? _migratedModPath;
+
         public static string ResourcesPath
         {
             get
             {
                 if (Main.Handler == null) throw new InvalidOperationException(Localization.Get("ModNotInitialized"));
-                return Path.Combine(Main.Handler.ModPath, "Resources");
+                string modPath = Main.Handler.ModPath;
+                if (!string.Equals(_migratedModPath, modPath, StringComparison.Ordinal))
+                {
+                    LegacyDirectoryMigrator.EnsureLowercaseDirectory(
+                        modPath,
+                        "Resources",
+                        "resources",
+                        preferLegacyOnConflict: false,
+                        msg => Main.Logger?.Log(msg));
+                    _migratedModPath = modPath;
+                }
+                return Path.Combine(modPath, "resources");
             }
         }
 

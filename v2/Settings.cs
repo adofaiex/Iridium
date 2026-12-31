@@ -9,12 +9,13 @@ using static Iridium.UI.IridiumLayout;
 
 namespace Iridium
 {
-    public class Settings
+    public partial class Settings
     {
         public string language = "en";
         public bool firstRun = true;
         public string? lastVersion = null;
         public string? lastUpgradeMessageSeen_106_beta5 = null;
+        public string? lastUpgradeMessageSeen_2_1_3_snapshot2 = null;
 
         public OptimizerSettings optimizer = new();
         public UISettings ui = new();
@@ -26,6 +27,7 @@ namespace Iridium
         public PatchModeSettings patchMode = new();
         public EditorShortcutSettings editorShortcuts = new();
         public AsyncInputSettings asyncInput = new();
+        public AppearanceSettings appearance = new();
 
         public string panelToggleHotkey = "Ctrl+F9";
 
@@ -69,69 +71,6 @@ namespace Iridium
             content[0] = WidthMax;
             Array.Copy(children, 0, content, 1, children.Length);
             return content;
-        }
-
-        public void OnGUI()
-        {
-            try
-            {
-                EnsureTexturesAlive();
-
-                _defaultLobbyMusicPathCache ??= lobbyMusic.defaultMusicPath;
-                _fastLobbyMusicPathCache ??= lobbyMusic.fastMusicPath;
-
-                Element[] tabContent = _currentTabIndex switch
-                {
-                    0 => DrawOptimizerTab(),
-                    1 => DrawUISettingsTab(),
-                    2 => DrawLevelSelectTab(),
-                    3 => DrawCompatibilityTab(),
-                    4 => DrawHitSoundAndJudgeTextTab(),
-                    5 => DrawAsyncInputTab(),
-                    _ => DrawEditorShortcutsTab(),
-                };
-
-                var langButtons = new List<object> { Fill() };
-                foreach (var lang in Localization.AvailableLanguages)
-                {
-                    var isCurrent = language == lang;
-                    var displayName = Localization.GetDisplayName(lang);
-                    langButtons.Add(Button(displayName.ToUpper(), isCurrent ? ButtonStyle.Primary : ButtonStyle.Element, () => language = lang, Height(28)));
-                    langButtons.Add(Space(2));
-                }
-
-                string asyncStatus = AsyncPatchManager.IsProcessing ? "⏳ " + Localization.Get("AsyncPatchProcessing") : "";
-
-                IridiumLayout.Render(
-                    VBox(
-                        ContainerStyle.Padding,
-                        null,
-                        HBox(
-                            ContainerStyle.None,
-                            null,
-                            Space(4),
-                            Selector(_currentTabIndex, GetTabDisplayNames(), i => _currentTabIndex = i, ButtonStyle.Element, ButtonStyle.Primary, WidthMin),
-                            Fill(),
-                            Space(4),
-                            Text($"Iridium {VersionManager.GetFullVersionString()}", TextStyle.Secondary)
-                        ),
-                        VBox(ContainerStyle.Background, null, WithWidthMax(tabContent)),
-                        Space(2),
-                        Text(asyncStatus, TextStyle.Secondary, WidthMax),
-                        Space(2),
-                        HBox(ContainerStyle.None, null, langButtons.ToArray())
-                    )
-                );
-
-                HandleShortcutKeyCapture();
-
-                if (GUI.changed) Save();
-            }
-            catch (Exception ex)
-            {
-                Main.Logger?.Error($"Settings.OnGUI failed: {ex}");
-                throw;
-            }
         }
 
         #region Optimizer Tab
@@ -1487,7 +1426,8 @@ namespace Iridium
 
         public void Save()
         {
-            Main.Handler?.SaveSettings(this);
+            if (Main.Handler != null)
+                IridiumConfigStore.Save(Main.Handler.ModPath, this);
         }
 
         /// <summary>
@@ -1505,7 +1445,7 @@ namespace Iridium
             if (hasConflict)
             {
                 settings.optimizer.enableCustomEasingEngine = false;
-                Main.Handler?.SaveSettings(settings);
+                settings.Save();
                 Main.Logger?.Warning(Localization.Get("CustomEasingEngineConflictDetected"));
             }
         }
@@ -1523,3 +1463,4 @@ namespace Iridium
         }
     }
 }
+

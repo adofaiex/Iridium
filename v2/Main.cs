@@ -103,16 +103,25 @@ namespace Iridium
             Handler = handler;
             Logger = new Logger();
             LogStartupBanner();
-            Settings = handler.LoadSettings<Settings>();
+            Settings = Iridium.Config.IridiumConfigStore.Load(handler.ModPath, () => handler.LoadSettings<Settings>());
             Localization.Load();
+            Iris.Iml.Md3Theme.Apply(
+                Settings.appearance.themeMode,
+                Settings.appearance.seedColor,
+                Settings.appearance.uiScale,
+                Settings.appearance.cornerScale,
+                Settings.appearance.animationSpeed,
+                Settings.appearance.customColors);
             Settings.ValidateCustomEasingConflict(Settings);
+            Settings.ValidatePanelHotkey(Settings);
+            Settings.ValidateUiImplementation(Settings);
             // Heal shortcut keys saved by builds whose defaults used ASCII
             // letter codes instead of Unity KeyCode values (never triggerable).
             Settings.editorShortcuts.MigrateLegacyAsciiKeyCodes();
 
             handler.OnToggle += OnToggle;
             handler.OnGUI += () => Settings.OnGUI();
-            handler.OnSaveGUI += () => handler.SaveSettings(Settings);
+            handler.OnSaveGUI += () => Iridium.Config.IridiumConfigStore.Save(handler.ModPath, Settings);
             handler.OnUpdate += OnUpdate;
 
             Harmony = new Harmony(handler.ModId);
@@ -150,8 +159,9 @@ namespace Iridium
 
         private static void OnUpdate(float dt)
         {
-            // IMGUI panel window: hotkey toggle + window state. Driven from here (not
-            // from the loader) so it ticks exactly once per frame on every loader.
+            // UGUI panel: hotkey + window chrome, then the settings tree. Guarded so a
+            // broken settings tree never stops the optimizer/music update loop below.
+            try { Settings?.TickUI(); } catch (System.Exception e) { Logger?.Error($"[Main] TickUI failed: {e.Message}"); }
             UI.PanelShell.Tick(dt);
 
             while (_destroyImmObj.TryDequeue(out var obj))
@@ -212,10 +222,9 @@ namespace Iridium
                     UI.MainWindow.ShowFirstRun();
                 }
                 else if (Main.Settings.lastVersion != CurrentVersion
-                    && (string.IsNullOrEmpty(Main.Settings.lastUpgradeMessageSeen_106_beta5)
-                        || Main.Settings.lastUpgradeMessageSeen_106_beta5 != "1.0.6_beta5"))
+                    && Main.Settings.lastUpgradeMessageSeen_2_1_3_snapshot2 != "2.1.3_snapshot2")
                 {
-                    UI.MainWindow.ShowUpgrade("UpgradeMessage_1_0_6_beta5");
+                    UI.MainWindow.ShowUpgrade("UpgradeMessage_2_1_3_snapshot2");
                 }
             }
             else

@@ -30,35 +30,32 @@ namespace Iridium.Modules.FerriteCore
         private static float _origMaxDT;
         private static System.Runtime.GCLatencyMode _origGCMode;
 
+        /// <summary>
+        /// Unified FerriteCore config path: now stored inside <c>config/core.yaml</c> under <c>ferriteCore:</c>.
+        /// </summary>
         public static string ConfigPath => Path.Combine(
             Main.Handler?.ModPath ?? ".",
-            "Config", "FerriteCore.json");
+            "config", "core.yaml");
 
-        /// <summary>Reload config from disk and (re)apply if enabled.</summary>
+        internal static void SetConfigFromStore(FerriteConfig config)
+        {
+            Config = config ?? new FerriteConfig();
+        }
+
+        /// <summary>Reload config from disk via unified YAML store.</summary>
         public static void ReloadConfig()
         {
             try
             {
-                if (File.Exists(ConfigPath))
+                if (Main.Handler != null && Main.Settings != null)
                 {
-                    var json = File.ReadAllText(ConfigPath);
-                    var parsed = JsonConvert.DeserializeObject<FerriteConfig>(json);
-                    if (parsed != null)
-                    {
-                        Config = parsed;
-                        MigrateConfig();
-                    }
-                }
-                else
-                {
-                    Config = new FerriteConfig();
-                    EnsureDefaultConfig();
-                    Main.Logger?.Log($"[FerriteCore] config not found, wrote defaults: {ConfigPath}");
+                    // Config is loaded from config/core.yaml by IridiumConfigStore.
+                    MigrateConfig();
                 }
             }
             catch (Exception ex)
             {
-                Main.Logger?.Error($"[FerriteCore] Failed to load config: {ex.Message}");
+                Main.Logger?.Error($"[FerriteCore] Failed to reload config: {ex.Message}");
             }
         }
 
@@ -81,14 +78,12 @@ namespace Iridium.Modules.FerriteCore
         {
             try
             {
-                var dir = Path.GetDirectoryName(ConfigPath);
-                if (dir != null) Directory.CreateDirectory(dir);
-                var json = JsonConvert.SerializeObject(Config, Formatting.Indented);
-                File.WriteAllText(ConfigPath, json);
+                if (Main.Handler != null && Main.Settings != null)
+                    Iridium.Config.IridiumConfigStore.Save(Main.Handler.ModPath, Main.Settings);
             }
             catch (Exception ex)
             {
-                Main.Logger?.Error($"[FerriteCore] Failed to write default config: {ex.Message}");
+                Main.Logger?.Error($"[FerriteCore] Failed to write unified config: {ex.Message}");
             }
         }
 

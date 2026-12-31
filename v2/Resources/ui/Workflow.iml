@@ -1,0 +1,69 @@
+<Iris>
+    <VBox gap="14">
+        <VBox gap="2">
+            <Text text={localize('LoadingSectionTitle')} class="md3-section-label" />
+            <VBox class="md3-group-top" gap="4">
+                <HBox align="center" gap="8">
+                    <Text text={optLabel('EnableFastChartLoading')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('EnableFastChartLoading')" />
+                    <Fill />
+                    <Switch value={settings.optimizer.enableFastChartLoading} on-changed="OnEnableFastChartLoadingToggled" />
+                </HBox>
+                {isInfoExpanded('EnableFastChartLoading') && <Text text={localize('EnableFastChartLoadingInfo')} class="hint" />}
+            </VBox>
+
+            <VBox class="md3-group-mid" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={optLabel('OptimizeLargeLevelLoading')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('OptimizeLargeLevelLoading')" />
+                    <Fill />
+                    <Switch value={settings.optimizer.optimizeLargeLevelLoading} on-changed="OnLargeLevelLoadingToggled" />
+                </HBox>
+                {isInfoExpanded('OptimizeLargeLevelLoading') && <Text text={localize('OptimizeLargeLevelLoadingInfo')} class="hint" />}
+                {settings.optimizer.optimizeLargeLevelLoading && <HBox align="center" class="indent" gap="8">
+                    <Text text={optLabel('ChunkedFloorSpawn')} class="label" />
+                    <Fill />
+                    <Switch value={settings.optimizer.chunkedFloorSpawn} on-changed="OnChunkedFloorSpawnToggled" />
+                </HBox>}
+            </VBox>
+
+            <VBox class="md3-group-mid" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={optLabel('FrameSpreadDecorationLoading')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('FrameSpreadDecorationLoading')" />
+                    <Fill />
+                    <Switch value={settings.optimizer.frameSpreadDecorationLoading} on-changed="OnFrameSpreadDecorationLoadingToggled" />
+                </HBox>
+                {isInfoExpanded('FrameSpreadDecorationLoading') && <Text text={localize('FrameSpreadDecorationLoadingInfo')} class="hint" />}
+                {settings.optimizer.frameSpreadDecorationLoading && <HBox align="center" class="indent" gap="8">
+                    <Text text={optLabel('DecorationsPerFrame')} class="label" />
+                    <Fill />
+                    <Slider value={settings.optimizer.decorationsPerFrame} min="10" max="500" showValue="true" on-changed="OnDecorationsPerFrameChanged" />
+                </HBox>}
+            </VBox>
+
+            <VBox class="md3-group-bottom" gap="6">
+                <HBox align="center" gap="8">
+                    <Text text={optLabel('CacheFloorEvents')} class="label" />
+                    <Icon type="information" on-click="OnInfoToggle('CacheFloorEvents')" />
+                    <Fill />
+                    <Switch value={settings.optimizer.cacheFloorEvents} on-changed="OnCacheFloorEventsToggled" />
+                </HBox>
+                {isInfoExpanded('CacheFloorEvents') && <Text text={localize('CacheFloorEventsInfo')} class="hint" />}
+                <HBox align="center" gap="8">
+                    <Text text={optLabel('OptimizeCLSAsyncScan')} class="label" />
+                    <Fill />
+                    <Switch value={settings.optimizer.optimizeCLSAsyncScan} on-changed="OnOptimizeCLSAsyncScanToggled" />
+                </HBox>
+                <HBox align="center" gap="8">
+                    <Text text={optLabel('CustomLevelReadOptimization')} class="label" />
+                    <Fill />
+                    <Switch value={settings.optimizer.customLevelReadOptimization} on-changed="OnCustomLevelReadOptimizationToggled" />
+                </HBox>
+            </VBox>
+        </VBox>
+
+        <Reference path="@Editor.iml" />
+    </VBox>
+</Iris>
+

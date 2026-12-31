@@ -113,25 +113,61 @@ namespace Iridium
                 {
                     switch (data.type)
                     {
-                        case 1: // WARN
+                        case 1: // WARN (UMM/loader + Player.log via handler, no duplicate Console.WriteLine)
+                        {
+                            string msg = Args2String(data.contents);
                             _writeBack.Enqueue(MODNAME_WARN + FormatArgs2String(data.contents));
-                            Console.WriteLine(MODNAME_WARN + Args2String(data.contents));
-                            Main.Handler?.Warning(Args2String(data.contents));
+                            if (Main.Handler != null)
+                                Main.Handler.Warning(msg);
+                            else
+                                Console.WriteLine(MODNAME_WARN + msg);
                             break;
-                        case 2: // ERROR
+                        }
+                        case 2: // ERROR (UMM/loader + Player.log via handler, no duplicate Console.WriteLine)
+                        {
+                            string msg = Args2String(data.contents);
                             _writeBack.Enqueue(MODNAME_ERROR + "Exception: " + FormatArgs2String(data.contents));
-                            Console.WriteLine(MODNAME_ERROR + "Exception: " + Args2String(data.contents));
-                            Main.Handler?.Error(Args2String(data.contents));
+                            if (Main.Handler != null)
+                                Main.Handler.Error(msg);
+                            else
+                                Console.WriteLine(MODNAME_ERROR + "Exception: " + msg);
                             break;
-                        case 3: // Dir
+                        }
+                        case 3: // Dir (Player.log only)
                             _writeBack.Enqueue(MODNAME_INFO + "Object:\n" + FormatObject(data.contents[0], data.flag));
                             Console.WriteLine(MODNAME_INFO + "Object:\n" + Object(data.contents[0], data.flag));
                             break;
-                        default:// INFO | Other
+                        case 4: // Detail INFO (Player.log only, skips UMM panel)
+                        {
+                            string msg = Args2String(data.contents);
                             _writeBack.Enqueue(MODNAME_INFO + FormatArgs2String(data.contents));
-                            Console.WriteLine(MODNAME_INFO + Args2String(data.contents));
-                            Main.Handler?.Log(Args2String(data.contents));
+                            Console.WriteLine(MODNAME_INFO + msg);
                             break;
+                        }
+                        case 5: // Detail WARN (Player.log only, skips UMM panel)
+                        {
+                            string msg = Args2String(data.contents);
+                            _writeBack.Enqueue(MODNAME_WARN + FormatArgs2String(data.contents));
+                            Console.WriteLine(MODNAME_WARN + msg);
+                            break;
+                        }
+                        case 6: // Detail ERROR (Player.log only, skips UMM panel)
+                        {
+                            string msg = Args2String(data.contents);
+                            _writeBack.Enqueue(MODNAME_ERROR + "Exception: " + FormatArgs2String(data.contents));
+                            Console.WriteLine(MODNAME_ERROR + "Exception: " + msg);
+                            break;
+                        }
+                        default: // INFO | Other (UMM/loader + Player.log via handler, no duplicate Console.WriteLine)
+                        {
+                            string msg = Args2String(data.contents);
+                            _writeBack.Enqueue(MODNAME_INFO + FormatArgs2String(data.contents));
+                            if (Main.Handler != null)
+                                Main.Handler.Log(msg);
+                            else
+                                Console.WriteLine(MODNAME_INFO + msg);
+                            break;
+                        }
                     }
                 }
             }
@@ -178,10 +214,26 @@ namespace Iridium
             _writeQueue.Enqueue(new LogData(args, 2));
         }
 
-        // Dir 用于显示对象的属性列表
+        // Dir 用于显示对象的属性列表（仅写入 Player.log）
         public void Dir(object obj)
         {
             _writeQueue.Enqueue(new LogData(new object[1] { obj }, 3));
+        }
+
+        // 详细日志仅写入 Player.log，不刷屏 UMM 面板（如 Patch 失败明细、完整栈）
+        public void Detail(params object[] args)
+        {
+            _writeQueue.Enqueue(new LogData(args, 4));
+        }
+
+        public void DetailWarning(params object[] args)
+        {
+            _writeQueue.Enqueue(new LogData(args, 5));
+        }
+
+        public void DetailError(params object[] args)
+        {
+            _writeQueue.Enqueue(new LogData(args, 6));
         }
 
         // Debug 等同于Log

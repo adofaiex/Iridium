@@ -14,7 +14,7 @@ namespace Iridium
     public static class VersionManager
     {
         public static VersionType Type => VersionType.Snapshot;
-        public const int MinorVersion = 1;
+        public const int MinorVersion = 2;
 
         public static string GetFullVersionString()
         {
@@ -25,6 +25,14 @@ namespace Iridium
                 return $"{baseVersion}{adofaiSuffix}";
             }
             return $"{baseVersion}_{Type.ToString().ToLower()}{MinorVersion}{adofaiSuffix}";
+        }
+
+        public static string GetDisplayVersionString()
+        {
+            string baseVersion = BuildInfo.ModVersion;
+            if (Type == VersionType.Release)
+                return $"v{baseVersion} ({BuildInfo.AdofaiVersion})";
+            return $"v{baseVersion} · {Type.ToString().ToLower()}{MinorVersion} ({BuildInfo.AdofaiVersion})";
         }
     }
 }
