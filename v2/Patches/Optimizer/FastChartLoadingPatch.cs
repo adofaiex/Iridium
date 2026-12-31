@@ -36,6 +36,9 @@ namespace Iridium.Patches.Optimizer
 		private const float MaxPrefetchWaitSeconds = 2.5f;
 
 		private static bool _inFastChartLoad;
+		private static LoadingOptimizationPatches.DecorationLoad? _load;
+		private static IEnumerator? _work;
+		private static bool _workCompleted;
 		private static bool _shouldFastLoadDecorations;
 		private static bool _isCoroutineRunning;
 		private static bool _cancelled;
@@ -55,6 +58,7 @@ namespace Iridium.Patches.Optimizer
 		private static readonly ConcurrentDictionary<string, byte> _consumedOrAbandoned =
 			new(StringComparer.OrdinalIgnoreCase);
 		private static SemaphoreSlim? _prefetchWindow;
+		private static readonly object _prefetchPublishLock = new();
 		private static CancellationTokenSource? _prefetchCts;
 
 		private struct PreDecodedEvent
@@ -398,44 +402,84 @@ namespace Iridium.Patches.Optimizer
 			_prefetchCts?.Dispose();
 			_prefetchCts = null;
 
-			_prefetchWindow = null;
-			_prefetchedRawByPath.Clear();
-			_pendingPrefetch.Clear();
-			_consumedOrAbandoned.Clear();
+			lock (_prefetchPublishLock)
+			{
+				_prefetchWindow = null;
+				_prefetchedRawByPath.Clear();
+				_pendingPrefetch.Clear();
+				_consumedOrAbandoned.Clear();
+			}
 		}
 
-		private static void CleanupLoadState(int expectedGen = -1)
+		private static void CleanupLoadState(int expectedGen = -1, bool resume = false)
 		{
-			if (expectedGen != -1 && expectedGen != _loadGeneration)
+			if (_load == null || (expectedGen != -1 && expectedGen != _loadGeneration))
 				return;
+			var load = _load;
+			_load = null;
+			_work = null;
+			_workCompleted = false;
 			_inFastChartLoad = false;
 			_isCoroutineRunning = false;
 			_inCreateDecoration = false;
 			_createDecoUpdateHitboxSeen = 0;
 			_verifiedSpritesThisLoad.Clear();
-			RestoreScreenSpaceRaycasters();
-			CancelAndClearPrefetch();
-			VRAMNotificationUI.Complete();
+			try
+			{
+				CancelAndClearPrefetch();
+				RestoreScreenSpaceRaycasters();
+				VRAMNotificationUI.Complete();
+			}
+			finally
+			{
+				load.Finish(resume);
+			}
 		}
 
 		internal static void Cancel()
 		{
-			if (!_isCoroutineRunning && !_inFastChartLoad)
-				return;
-			Main.Logger?.Log("[FastLoad] Cancelled by user");
-			_loadGeneration++;
-			_cancelled = true;
-			CleanupLoadState();
+			CompleteLoad();
 		}
 
 		internal static void OnSettingDisabled()
 		{
-			_loadGeneration++;
-			_cancelled = true;
 			_shouldFastLoadDecorations = false;
-			CleanupLoadState();
+			CompleteLoad();
+			CancelAndClearPrefetch();
 			_preDecodeActive = false;
 			_preDecoded = null;
+		}
+
+		private static void CompleteLoad()
+		{
+			var load = _load;
+			var work = _work;
+			if (load == null || work == null) return;
+			// Stop waiting for background prefetch; AddSprite can read synchronously.
+			CancelAndClearPrefetch();
+			try
+			{
+				while (_load == load && work.MoveNext()) { }
+			}
+			catch (Exception ex)
+			{
+				Main.Logger?.Error($"[FastLoad] Failed to finish loading: {ex}");
+			}
+			finally
+			{
+				if (_load == load)
+				{
+					_loadGeneration++;
+					CleanupLoadState(resume: _workCompleted);
+				}
+			}
+		}
+
+		private static void CancelForReload()
+		{
+			_loadGeneration++;
+			_cancelled = true;
+			CleanupLoadState(resume: false);
 		}
 
 		private static void BlockScreenSpaceRaycasters()
@@ -501,15 +545,14 @@ namespace Iridium.Patches.Optimizer
 								continue;
 
 							byte[] raw = File.ReadAllBytes(normPath);
-							if (raw != null && raw.Length > 0 && !_consumedOrAbandoned.ContainsKey(normPath) && _prefetchedRawByPath.TryAdd(normPath, raw))
+							lock (_prefetchPublishLock)
 							{
-								if (_consumedOrAbandoned.ContainsKey(normPath) && _prefetchedRawByPath.TryRemove(normPath, out _))
+									if (!ct.IsCancellationRequested && ReferenceEquals(_prefetchWindow, window) &&
+										raw != null && raw.Length > 0 && !_consumedOrAbandoned.ContainsKey(normPath) &&
+										_prefetchedRawByPath.TryAdd(normPath, raw))
 								{
-									// Main thread already abandoned/finished this path concurrently; keep acquired = true so finally releases the slot.
-								}
-								else
-								{
-									acquired = false;
+									if (!_consumedOrAbandoned.ContainsKey(normPath) || !_prefetchedRawByPath.TryRemove(normPath, out _))
+										acquired = false;
 								}
 							}
 						}
@@ -521,7 +564,8 @@ namespace Iridium.Patches.Optimizer
 						finally
 						{
 							if (normPath != null)
-								_pendingPrefetch.TryRemove(normPath, out _);
+								lock (_prefetchPublishLock)
+									if (ReferenceEquals(_prefetchWindow, window)) _pendingPrefetch.TryRemove(normPath, out _);
 							if (acquired)
 								SafeReleasePrefetchSlot(window);
 						}
@@ -815,10 +859,17 @@ namespace Iridium.Patches.Optimizer
 			[HarmonyPrefix]
 			public static bool Prefix(scnGame __instance, bool reloadDecorations)
 			{
-				if (!IsActive || _isCoroutineRunning || ADOBase.isOfficialLevel || !reloadDecorations)
+				LoadingOptimizationPatches.DecorationLoad.CancelCurrent();
+				if (!IsActive || ADOBase.isOfficialLevel || !reloadDecorations)
 					return true;
 				if (!_shouldFastLoadDecorations)
 					return true;
+				if (Main.Settings.optimizer.frameSpreadDecorationLoading)
+				{
+					// Respect the user's per-frame limit when both loaders are enabled.
+					_shouldFastLoadDecorations = false;
+					return true;
+				}
 				_shouldFastLoadDecorations = false;
 
 				var decorations = __instance.decorations;
@@ -877,6 +928,8 @@ namespace Iridium.Patches.Optimizer
 				}
 
 				int loadGen = ++_loadGeneration;
+				_load = new LoadingOptimizationPatches.DecorationLoad(__instance, CancelForReload);
+				_workCompleted = false;
 				_inFastChartLoad = true;
 				_isCoroutineRunning = true;
 				_cancelled = false;
@@ -886,12 +939,34 @@ namespace Iridium.Patches.Optimizer
 				_pendingPrefetch.Clear();
 				_consumedOrAbandoned.Clear();
 
-				_prefetchCts = new CancellationTokenSource();
-				StartPrefetchProducer(uniqueImages, _prefetchCts.Token);
-				BlockScreenSpaceRaycasters();
+				try
+				{
+					_prefetchCts = new CancellationTokenSource();
+					StartPrefetchProducer(uniqueImages, _prefetchCts.Token);
+					BlockScreenSpaceRaycasters();
+					_work = FastLoadCoroutine(__instance, levelDir, activeDecos, moveDecImages, uniqueImages.Count, loadGen);
+					__instance.StartCoroutine(RunLoad(_work, loadGen));
+					return false;
+				}
+				catch (Exception ex)
+				{
+					CleanupLoadState(loadGen, resume: false);
+					Main.Logger?.Error($"[FastLoad] Failed to start: {ex}");
+					return true;
+				}
+			}
 
-				__instance.StartCoroutine(FastLoadCoroutine(__instance, levelDir, activeDecos, moveDecImages, uniqueImages.Count, loadGen));
-				return false;
+			private static IEnumerator RunLoad(IEnumerator work, int loadGen)
+			{
+				try
+				{
+					while (!IsLoadCancelled(loadGen) && work.MoveNext())
+						yield return work.Current;
+				}
+				finally
+				{
+					CleanupLoadState(loadGen, resume: !IsLoadCancelled(loadGen) && _workCompleted);
+				}
 			}
 
 			private static IEnumerator FastLoadCoroutine(
@@ -907,10 +982,7 @@ namespace Iridium.Patches.Optimizer
 				float lastProgressTime = 0f;
 
 				if (instance == null || instance.decManager == null)
-				{
-					CleanupLoadState(loadGen);
 					yield break;
-				}
 
 				instance.decManager.ClearDecorations();
 				VRAMNotificationUI.ShowPersistent(Localization.Get("LoadingDecorationsProgress", 0, total));
@@ -922,10 +994,7 @@ namespace Iridium.Patches.Optimizer
 				while (idx < total && !IsLoadCancelled(loadGen))
 				{
 					if (instance == null || instance.decManager == null)
-					{
-						CleanupLoadState(loadGen);
 						yield break;
-					}
 
 					float frameStart = Time.realtimeSinceStartup;
 					int end = Math.Min(total, idx + MaxDecosPerFrame);
@@ -967,6 +1036,7 @@ namespace Iridium.Patches.Optimizer
 						catch (Exception ex)
 						{
 							Main.Logger?.Error($"[FastLoad] Failed to create decoration: {ex}");
+							throw;
 						}
 						finally
 						{
@@ -1000,10 +1070,7 @@ namespace Iridium.Patches.Optimizer
 					while (mIdx < mTotal && !IsLoadCancelled(loadGen))
 					{
 						if (instance == null || instance.imgHolder == null)
-						{
-							CleanupLoadState(loadGen);
 							yield break;
-						}
 
 						float frameStart = Time.realtimeSinceStartup;
 						while (mIdx < mTotal && !IsLoadCancelled(loadGen))
@@ -1032,6 +1099,7 @@ namespace Iridium.Patches.Optimizer
 							catch (Exception ex)
 							{
 								Main.Logger?.Error($"[FastLoad] Failed to load MoveDecoration image {key}: {ex.Message}");
+								throw;
 							}
 							finally
 							{
@@ -1056,9 +1124,8 @@ namespace Iridium.Patches.Optimizer
 
 				sw.Stop();
 				bool wasCancelled = IsLoadCancelled(loadGen);
+				_workCompleted = !wasCancelled && idx == total && mIdx == mTotal;
 				Main.Logger?.Log($"[FastLoad] {(wasCancelled ? "Cancelled" : "Completed")} {idx}/{total} decos ({decoMs}ms) + {mIdx}/{mTotal} moveDecImages ({sw.ElapsedMilliseconds - decoMs}ms) | prefetchedHits={_prefetchedHits}/{uniqueImageCount} | total={sw.ElapsedMilliseconds} ms");
-				if (!wasCancelled)
-					CleanupLoadState(loadGen);
 			}
 		}
 
@@ -1066,13 +1133,13 @@ namespace Iridium.Patches.Optimizer
 		public static class CancelOnDestroyPatch
 		{
 			[HarmonyPrefix]
-			public static void Prefix()
+			public static void Prefix(scnGame __instance)
 			{
-				if (_isCoroutineRunning || _inFastChartLoad)
+				if (ReferenceEquals(_load?.Game, __instance))
 				{
 					_loadGeneration++;
 					_cancelled = true;
-					CleanupLoadState();
+					CleanupLoadState(resume: false);
 				}
 			}
 		}

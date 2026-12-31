@@ -17,21 +17,26 @@ namespace Iridium.Patches.Compatibility
 	/// </summary>
 	public static class RequiredModsClearPatches
 	{
-		private static ConditionalWeakTable<LevelData, object> OriginalRequiredMods = new();
-		private static readonly List<WeakReference<LevelData>> TrackedLevels = new();
+		// NewLevel reuses LevelData but Setup replaces its levelSettings event.
+		private static ConditionalWeakTable<LevelEvent, object> OriginalRequiredMods = new();
+		private static readonly List<WeakReference<LevelEvent>> TrackedSettings = new();
 		private static readonly List<string> CurrentRequiredMods = new();
 
-		private static void RememberRequiredMods(LevelData level, object raw)
+		private static void RememberRequiredMods(LevelEvent settings, object? raw)
 		{
-			if (OriginalRequiredMods.TryGetValue(level, out _))
-				OriginalRequiredMods.Remove(level);
-			else
+			bool tracked = OriginalRequiredMods.Remove(settings);
+			if (raw == null)
 			{
-				TrackedLevels.Add(new WeakReference<LevelData>(level));
-				if (TrackedLevels.Count % 256 == 0)
-					TrackedLevels.RemoveAll(reference => !reference.TryGetTarget(out _));
+				if (tracked) TrackedSettings.RemoveAll(r => !r.TryGetTarget(out var target) || ReferenceEquals(target, settings));
+				return;
 			}
-			OriginalRequiredMods.Add(level, raw);
+			if (!tracked)
+			{
+				TrackedSettings.Add(new WeakReference<LevelEvent>(settings));
+				if (TrackedSettings.Count % 256 == 0)
+					TrackedSettings.RemoveAll(reference => !reference.TryGetTarget(out _));
+			}
+			OriginalRequiredMods.Add(settings, CopyRequiredMods(raw));
 		}
 
 		private static object CopyRequiredMods(object raw)
@@ -42,22 +47,15 @@ namespace Iridium.Patches.Compatibility
 			return raw;
 		}
 
-		private static void ForgetRequiredMods(LevelData level)
-		{
-			OriginalRequiredMods.Remove(level);
-			TrackedLevels.RemoveAll(reference => !reference.TryGetTarget(out var target) || ReferenceEquals(target, level));
-		}
-
 		public static void RestoreAllRequiredMods()
 		{
-			foreach (var reference in TrackedLevels)
+			foreach (var reference in TrackedSettings)
 			{
-				if (reference.TryGetTarget(out var level) && level.levelSettings != null &&
-					OriginalRequiredMods.TryGetValue(level, out var raw))
-					level.levelSettings["requiredMods"] = raw;
+				if (reference.TryGetTarget(out var settings) && OriginalRequiredMods.TryGetValue(settings, out var raw))
+					settings["requiredMods"] = raw;
 			}
-			OriginalRequiredMods = new ConditionalWeakTable<LevelData, object>();
-			TrackedLevels.Clear();
+			OriginalRequiredMods = new ConditionalWeakTable<LevelEvent, object>();
+			TrackedSettings.Clear();
 			CurrentRequiredMods.Clear();
 		}
 
@@ -86,16 +84,24 @@ namespace Iridium.Patches.Compatibility
 		public static class LevelDataClearPatch
 		{
 			[HarmonyPrefix]
-			public static void Prefix(LevelData __instance, Dictionary<string, object> dict)
+			public static void Prefix(ref Dictionary<string, object> dict, out object? __state)
 			{
+				__state = null;
 				if (!Main.Settings.compatibility.ignoreRequiredMods) return;
 				if (dict != null && dict.TryGetValue("settings", out var s) && s is Dictionary<string, object> settings)
 				{
-					var raw = ClearRequiredMods(settings);
-					if (raw != null) RememberRequiredMods(__instance, raw);
-					else ForgetRequiredMods(__instance);
+					// The caller may retry the same decoded JSON after a failed open.
+					var copy = new Dictionary<string, object>(settings);
+					dict = new Dictionary<string, object>(dict) { ["settings"] = copy };
+					__state = ClearRequiredMods(copy);
 				}
-				else ForgetRequiredMods(__instance);
+			}
+
+			[HarmonyPostfix]
+			public static void Postfix(LevelData __instance, LoadResult status, object? __state)
+			{
+				if (status == LoadResult.Successful && Main.Settings.compatibility.ignoreRequiredMods)
+					RememberRequiredMods(__instance.levelSettings, __state);
 			}
 		}
 
@@ -108,8 +114,8 @@ namespace Iridium.Patches.Compatibility
 			public static void Postfix(LevelData __instance, LevelData __result)
 			{
 				if (!Main.Settings.compatibility.ignoreRequiredMods || __result?.levelSettings == null) return;
-				if (!OriginalRequiredMods.TryGetValue(__instance, out var raw)) return;
-				RememberRequiredMods(__result, CopyRequiredMods(raw));
+				if (!OriginalRequiredMods.TryGetValue(__instance.levelSettings, out var raw)) return;
+				RememberRequiredMods(__result.levelSettings, raw);
 				__result.levelSettings["requiredMods"] = new List<object>();
 			}
 		}
@@ -128,30 +134,18 @@ namespace Iridium.Patches.Compatibility
 			}
 		}
 
-		/// <summary>Encode 前还原原 requiredMods，保存/导出时不丢。</summary>
+		/// <summary>只写入导出字典，避免临时修改编辑器内的依赖或影响其他快照。</summary>
 		[HarmonyPatch(typeof(LevelData), nameof(LevelData.EncodeToDictionary))]
 		[IriPatch(Path = "compatibility/requiredMods", Pre = typeof(CompatibilitySettings), Condition = "ignoreRequiredMods")]
 		public static class EncodeRestorePatch
 		{
-			[HarmonyPrefix]
-			public static void Prefix(LevelData __instance, out object? __state)
+			[HarmonyPostfix]
+			public static void Postfix(LevelData __instance, Dictionary<string, object> __result)
 			{
-				__state = null;
 				if (!Main.Settings.compatibility.ignoreRequiredMods) return;
-				if (__instance?.levelSettings == null) return;
-				if (!OriginalRequiredMods.TryGetValue(__instance, out var raw) || raw == null) return;
-
-				__state = __instance.levelSettings["requiredMods"];
-				__instance.levelSettings["requiredMods"] = raw;
-			}
-
-			[HarmonyFinalizer]
-			public static Exception? Finalizer(LevelData __instance, object? __state, Exception? __exception)
-			{
-				// A disable/restore during encode clears the cache and must stay restored.
-				if (__state != null && __instance?.levelSettings != null && OriginalRequiredMods.TryGetValue(__instance, out _))
-					__instance.levelSettings["requiredMods"] = __state;
-				return __exception;
+				if (__result != null && __result.TryGetValue("settings", out var s) && s is Dictionary<string, object> settings
+					&& OriginalRequiredMods.TryGetValue(__instance.levelSettings, out var raw))
+					settings["requiredMods"] = CopyRequiredMods(raw);
 			}
 		}
 

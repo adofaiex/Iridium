@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using DG.Tweening;
 using UnityEngine;
 
@@ -98,8 +99,8 @@ namespace Iridium.Core
             }
         }
 
-        /// <summary>struct Tween to avoid heap allocation; driven from _activeTweens, supports float / Vector3 / Color.</summary>
-        public struct IrTween
+        /// <summary>The pending queue, update loop and channel index share one cancellable handle.</summary>
+        public sealed class IrTween
         {
             public enum TweenState { Running, Completed, Killed }
 
@@ -111,6 +112,7 @@ namespace Iridium.Core
             public Ease EaseType;             // 缓速类型
             public TweenState State;
             public bool IsKilled;
+            internal bool WaitingForControl;
             public object? Owner;
             public int Channel;
 
@@ -132,15 +134,13 @@ namespace Iridium.Core
 
             public void Update(float dt)
             {
-                if (IsKilled || State == TweenState.Completed) return;
+                if (!IsActive || WaitingForControl) return;
 
                 ElapsedTime += dt;
                 if (ElapsedTime >= Duration)
                 {
                     ElapsedTime = Duration;
-                    ApplyFinal();
-                    State = TweenState.Completed;
-                    OnComplete?.Invoke();
+                    FinalizeComplete();
                     return;
                 }
 
@@ -168,8 +168,10 @@ namespace Iridium.Core
             /// <summary>批处理收尾：应用终态并触发完成回调。</summary>
             public void FinalizeComplete()
             {
-                ApplyFinal();
+                if (!IsActive) return;
                 State = TweenState.Completed;
+                Unregister(this);
+                ApplyFinal();
                 OnComplete?.Invoke();
             }
 
@@ -177,6 +179,7 @@ namespace Iridium.Core
             {
                 if (IsKilled) return;
                 IsKilled = true;
+                Unregister(this);
                 if (complete && State != TweenState.Completed)
                 {
                     ApplyFinal();
@@ -214,7 +217,7 @@ namespace Iridium.Core
                     OnUpdateFloat?.Invoke(EndValue);
             }
 
-            public readonly bool IsActive => !IsKilled && State != TweenState.Completed;
+            public bool IsActive => !IsKilled && State != TweenState.Completed;
         }
 
         /// <summary>所有活跃的 Tweens（每帧遍历更新）</summary>
@@ -222,6 +225,40 @@ namespace Iridium.Core
 
         /// <summary>当前帧新增的 Tweens（避免遍历时修改）</summary>
         private static readonly System.Collections.Generic.List<IrTween> _pendingAdd = new(64);
+
+        private readonly struct ChannelKey : IEquatable<ChannelKey>
+        {
+            private readonly object _target;
+            private readonly int _channel;
+            public ChannelKey(object target, int channel) => (_target, _channel) = (target, channel);
+            public bool Equals(ChannelKey other) => ReferenceEquals(_target, other._target) && _channel == other._channel;
+            public override bool Equals(object? obj) => obj is ChannelKey other && Equals(other);
+            public override int GetHashCode() => unchecked(RuntimeHelpers.GetHashCode(_target) * 397 ^ _channel);
+        }
+
+        private static readonly Dictionary<ChannelKey, IrTween> _byChannel = new();
+        internal static void ScrubChannel(object owner, int channel, float elapsed, bool complete, bool waitForControl)
+        {
+            if (!_byChannel.TryGetValue(new ChannelKey(owner, channel), out var tween)) return;
+            if (complete)
+            {
+                tween.Kill(complete: true);
+                return;
+            }
+
+            // DOTween.Goto uses an absolute time, including when a later event
+            // seeks a channel already paused by an earlier event on this target.
+            tween.WaitingForControl = false;
+            tween.ElapsedTime = 0f;
+            tween.Update(elapsed);
+            tween.WaitingForControl = waitForControl;
+        }
+
+        internal static void ResumeAfterCheckpoint()
+        {
+            foreach (var tween in _activeTweens) tween.WaitingForControl = false;
+            foreach (var tween in _pendingAdd) tween.WaitingForControl = false;
+        }
 
         /// <summary>是否已初始化</summary>
         private static bool _initialized;
@@ -315,10 +352,9 @@ namespace Iridium.Core
             for (int read = 0; read < count; read++)
             {
                 var tween = _activeTweens[read];
+                if (tween.WaitingForControl) continue;
                 if (!tween.Advance(deltaTime, out bool completing))
                     continue; // Killed / Completed：直接压缩掉
-
-                _activeTweens[read] = tween; // Advance 修改了 ElapsedTime
 
                 if (completing)
                 {
@@ -341,6 +377,11 @@ namespace Iridium.Core
             {
                 var tween = _activeTweens[read];
                 if (!tween.IsActive) continue;
+                if (tween.WaitingForControl)
+                {
+                    _activeTweens[write++] = tween;
+                    continue;
+                }
 
                 int slot = read < _batchIndex.Length ? _batchIndex[read] : -2;
                 if (slot == -1)
@@ -376,26 +417,29 @@ namespace Iridium.Core
         {
             _activeTweens.Clear();
             _pendingAdd.Clear();
+            _byChannel.Clear();
         }
 
-        internal static void KillForTarget(object owner, int channel)
+        private static void Enqueue(IrTween tween)
         {
-            KillIn(_activeTweens, owner, channel);
-            KillIn(_pendingAdd, owner, channel);
+            if (tween.Owner != null)
+                _byChannel[new ChannelKey(tween.Owner, tween.Channel)] = tween;
+            _pendingAdd.Add(tween);
         }
 
-        private static void KillIn(List<IrTween> tweens, object owner, int channel)
+        private static void Unregister(IrTween tween)
         {
-            for (int i = 0; i < tweens.Count; i++)
-            {
-                var tween = tweens[i];
-                if (ReferenceEquals(tween.Owner, owner) && tween.Channel == channel)
-                {
-                    tween.IsKilled = true;
-                    tween.State = IrTween.TweenState.Killed;
-                    tweens[i] = tween;
-                }
-            }
+            if (tween.Owner == null) return;
+            var key = new ChannelKey(tween.Owner, tween.Channel);
+            if (_byChannel.TryGetValue(key, out var current) && ReferenceEquals(current, tween))
+                _byChannel.Remove(key);
+        }
+
+        internal static IrTween? CompleteChannel(object owner, int channel)
+        {
+            if (!_byChannel.TryGetValue(new ChannelKey(owner, channel), out var old)) return null;
+            old.Kill(complete: true);
+            return old;
         }
 
         /// <summary>杀死所有活跃 Tweens，触发 OnComplete 使目标值到达终态（与 DOTween.KillAll 同步）。</summary>
@@ -441,7 +485,7 @@ namespace Iridium.Core
             Vector3 endValue, float duration, Ease ease,
             Action? onComplete = null, object? owner = null, int channel = 0)
         {
-            if (owner != null) KillForTarget(owner, channel);
+            if (owner != null) CompleteChannel(owner, channel);
             var tween = new IrTween
             {
                 IsVector3 = true,
@@ -456,7 +500,7 @@ namespace Iridium.Core
                 Channel = channel
             };
 
-            _pendingAdd.Add(tween);
+            Enqueue(tween);
             return tween;
         }
 
@@ -466,7 +510,7 @@ namespace Iridium.Core
             Color endValue, float duration, Ease ease,
             Action? onComplete = null, object? owner = null, int channel = 0)
         {
-            if (owner != null) KillForTarget(owner, channel);
+            if (owner != null) CompleteChannel(owner, channel);
             var tween = new IrTween
             {
                 IsColor = true,
@@ -481,7 +525,7 @@ namespace Iridium.Core
                 Channel = channel
             };
 
-            _pendingAdd.Add(tween);
+            Enqueue(tween);
             return tween;
         }
 
@@ -491,7 +535,8 @@ namespace Iridium.Core
             float endValue, float duration, Ease ease,
             Action? onComplete = null, object? owner = null, int channel = 0)
         {
-            if (owner != null) KillForTarget(owner, channel);
+            if (owner != null && CompleteChannel(owner, channel) is { IsColor: false, IsVector3: false } old)
+                startValue = old.EndValue;
             var tween = new IrTween
             {
                 StartValue = startValue,
@@ -505,7 +550,7 @@ namespace Iridium.Core
                 Channel = channel
             };
 
-            _pendingAdd.Add(tween);
+            Enqueue(tween);
             return tween;
         }
     }

@@ -58,25 +58,22 @@ namespace Iridium.Runtime
             var guardedTargets = new List<MethodBase>();
             try
             {
-                var originals = Harmony.CreateClassProcessor(type).Patch();
-                if (originals == null || originals.Count == 0)
+                var replacements = Harmony.CreateClassProcessor(type).Patch();
+                if (replacements == null || replacements.Count == 0)
                     return PatchResult.NotFound(type.Name);
 
-                // Safety net: a compiled-against-old-API patch may throw at
-                // runtime (e.g. MissingMethodException after a game update).
-                // The finalizer keeps such exceptions from breaking the game.
-                foreach (var patchedOriginal in originals)
-                {
-                    PatchExceptionGuard.Attach(Harmony, patchedOriginal, patchId);
-                    guardedTargets.Add(patchedOriginal);
-                }
-
+                // Patch() returns generated wrappers. Harmony keys both patch metadata
+                // and finalizers by the original method, even when a wrapper is rebuilt.
                 var bindings = new List<(MethodBase Original, MethodInfo PatchMethod)>();
-                foreach (var original in originals)
+                foreach (var replacement in replacements)
                 {
+                    if (replacement == null) continue;
+                    var original = HarmonyLib.Harmony.GetOriginalMethod(replacement) ?? replacement;
                     var info = HarmonyLib.Harmony.GetPatchInfo(original);
                     if (info == null) continue;
 
+                    PatchExceptionGuard.Attach(Harmony, original, patchId);
+                    guardedTargets.Add(original);
                     foreach (var patch in info.Prefixes)
                         AddBinding(bindings, original, patch.owner, patch.PatchMethod, type);
                     foreach (var patch in info.Postfixes)
@@ -87,10 +84,8 @@ namespace Iridium.Runtime
                         AddBinding(bindings, original, patch.owner, patch.PatchMethod, type);
                 }
 
-                // Harmony may return patch methods whose declaring type is a
-                // generated wrapper, so binding discovery is not a reliable
-                // indication that the patch was applied. The original method
-                // list is the authoritative result from CreateClassProcessor.
+                if (guardedTargets.Count == 0)
+                    return PatchResult.NotFound(type.Name);
                 _patchedBindings[patchId] = bindings;
                 _guardedTargets[patchId] = guardedTargets;
                 return PatchResult.Applied(type.Name);

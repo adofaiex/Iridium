@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using HarmonyLib;
+using System;
 using UnityEngine;
 
 using static Iridium.Modules.AsyncInputOptimize.ADORef_scrConductor;
@@ -7,6 +8,24 @@ namespace Iridium.Modules.AsyncInputOptimize
 {
     public static class AsyncInputHook
     {
+        // The game changed its tick fields from UInt64 to Int64 in 3.4. Bind
+        // the actual field type once so a 3.3 build can also write the newer fields.
+        private static readonly Action<ulong> SetPreviousTick = BindTick(nameof(AsyncInputManager.prevFrameTick));
+        private static readonly Action<ulong> SetCurrentTick = BindTick(nameof(AsyncInputManager.currFrameTick));
+        private static readonly Action<ulong> SetOffsetTick = BindTick(nameof(AsyncInputManager.offsetTick));
+
+        private static Action<ulong> BindTick(string name)
+        {
+            var field = AccessTools.Field(typeof(AsyncInputManager), name);
+            if (field.FieldType == typeof(long))
+            {
+                var target = AccessTools.StaticFieldRefAccess<long>(field);
+                return tick => target() = unchecked((long)tick);
+            }
+            var unsignedTarget = AccessTools.StaticFieldRefAccess<ulong>(field);
+            return tick => unsignedTarget() = tick;
+        }
+
         public static void ResetTime()
         {
             // SafeDSPTime.SetOffset(0);
@@ -70,9 +89,9 @@ namespace Iridium.Modules.AsyncInputOptimize
                     }
                 }
 
-                AsyncInputManager.prevFrameTick = AsyncInputData.prevFrameTick;
-                AsyncInputManager.currFrameTick = AsyncInputData.currFrameTick;
-                AsyncInputManager.offsetTick = AsyncInputData.offsetTick;
+                SetPreviousTick(AsyncInputData.prevFrameTick);
+                SetCurrentTick(AsyncInputData.currFrameTick);
+                SetOffsetTick(AsyncInputData.offsetTick);
                 AsyncInputManager.previousFrameTime = Time.timeAsDouble;
                 AsyncInputManager.offsetTickUpdated = true;
 

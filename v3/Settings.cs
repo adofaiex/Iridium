@@ -1418,6 +1418,7 @@ namespace Iridium
             {
                 bool value = obj is bool b ? b : false;
                 lobbyMusic.fastMusic = value;
+                LobbyMusicPatch.ReloadFromSettings();
                 Save();
             });
 

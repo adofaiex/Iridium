@@ -537,13 +537,17 @@ namespace Iridium.Patches.Optimizer
 				return false;
 			if (inputEventFloors != null && inputEventFloors.Contains(floorID))
 				return false;
-			if (hasHitboxDecos && hitboxDict != null && evnt.data != null
+			bool loadingDecorations = LoadingOptimizationPatches.DecorationLoad.Current is { } load
+				&& ReferenceEquals(load.Game, ADOBase.customLevel);
+			if ((loadingDecorations || hasHitboxDecos) && evnt.data != null
 				&& evnt.data.TryGetValue("eventTag", out var tagObj) && tagObj is string tagStr && !string.IsNullOrEmpty(tagStr))
 			{
+				// A later decoration batch can turn this into a manually triggered effect.
+				if (loadingDecorations) return false;
 				var tags = tagStr.Split(SpaceSep, StringSplitOptions.RemoveEmptyEntries);
 				for (int i = 0; i < tags.Length; i++)
 				{
-					if (hitboxDict.ContainsKey(tags[i]))
+					if (hitboxDict != null && hitboxDict.ContainsKey(tags[i]))
 						return false;
 				}
 			}
@@ -642,7 +646,7 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		private static bool IsAllowed(ffxPlusBase fx, VisualQuality vq, VisualEffects ve)
+		internal static bool IsAllowed(ffxPlusBase fx, VisualQuality vq, VisualEffects ve)
 		{
 			return (vq == VisualQuality.High || !fx.hifiEffect)
 				&& (!fx.disableIfMinFx || ve != VisualEffects.Minimum)
@@ -2552,7 +2556,7 @@ namespace Iridium.Patches.Optimizer
 				}
 
 				if (Main.Settings.optimizer.enableCustomEasingEngine)
-					CustomEasingEngine.KillAll();
+					CustomEasingEngine.ClearAll();
 
 				cam.transform.rotation = Quaternion.identity;
 				cam.zoomSize = 1f;
@@ -2716,6 +2720,7 @@ namespace Iridium.Patches.Optimizer
 					{
 						if (dec == null || dec.sourceLevelEvent == null) continue;
 						dec.eventTweens?.Clear();
+						dec.tags = Array.Empty<string>();
 						dec.Setup(dec.sourceLevelEvent, out _);
 						dec.hitOnce = false;
 					}

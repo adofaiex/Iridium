@@ -305,6 +305,19 @@ namespace Iridium.Patches.Optimizer
 
 		private static bool FastExitResetActive => _inFastExitPlay && _fastExitResetUsed;
 
+		// Only these paths remove events that vanilla playback needs after unpatching.
+		internal static bool HasVirtualPlayback => _virtualCount > 0 || _trackTimeline.HasData;
+
+		internal static void TrackPlaybackFloor(scrFloor floor)
+		{
+			if (IsActive) _touchedFloors.Add(floor);
+		}
+
+		internal static void TrackPlaybackDecoration(scrDecoration decoration)
+		{
+			if (IsActive) _touchedDecorations.Add(decoration);
+		}
+
 		private static bool UseTrackTimeline =>
 			IsActive && Main.Settings.optimizer.enableTrackAnimationTimeline;
 
@@ -520,11 +533,8 @@ namespace Iridium.Patches.Optimizer
 
 		private static void AppendVirtualEntry(VirtualVfxEntry entry)
 		{
-			// If the custom playback engine is latched on for this session, it will compile
-			// MoveTrack/MoveDecorations into its own timeline; skip the editor virtual host
-			// from the very start so the initial ScrubToTime(0) cannot hydrate virtual decorations.
-			if ((entry.Kind == KindMoveDeco || entry.Kind == KindMoveTrack) && CustomPlaybackEnginePatch.IsEngineActiveNow)
-				entry.OwnedByCustomEngine = true;
+			// Ownership is assigned at PrepVfx, before the first scrub.
+			entry.OwnedByCustomEngine = false;
 			if (_virtualCount >= _virtualTimeline.Length)
 			{
 				int newCap = _virtualTimeline.Length == 0 ? 1024 : _virtualTimeline.Length * 2;
@@ -571,7 +581,7 @@ namespace Iridium.Patches.Optimizer
 
 		internal static ffxPlusBase? PrepareVirtualHost(ref VirtualVfxEntry entry, List<scrFloor> floors, bool ignoreOwnership = false)
 		{
-			if (!ignoreOwnership && entry.OwnedByCustomEngine && CustomPlaybackEnginePatch.IsEngineActiveNow)
+			if (!ignoreOwnership && entry.OwnedByCustomEngine && CustomPlaybackEnginePatch.HasCompiledTimeline)
 				return null;
 			EnsureVirtualHosts();
 			if (entry.Kind == KindFloorAppear)
@@ -741,18 +751,16 @@ namespace Iridium.Patches.Optimizer
 
 		private static void DestroyCachedRealEffects(List<scrFloor> floors)
 		{
+			// In newer builds ffxChangeTrack is no longer derived from ffxPlusBase.
+			static void DestroyTransientEffect(UnityEngine.Object fx)
+			{
+				if (fx != null && fx is not ffxChangeTrack && fx is not ffxCheckpoint)
+					UnityEngine.Object.DestroyImmediate(fx);
+			}
 			for (int i = 0; i < _cachedRealEffects.Count; i++)
-			{
-				var fx = _cachedRealEffects[i];
-				if (fx != null && fx is not ffxChangeTrack && fx is not ffxCheckpoint)
-					UnityEngine.Object.DestroyImmediate(fx);
-			}
+				DestroyTransientEffect(_cachedRealEffects[i]);
 			for (int i = 0; i < _cachedRunOnHitEffects.Count; i++)
-			{
-				var fx = _cachedRunOnHitEffects[i];
-				if (fx != null && fx is not ffxChangeTrack && fx is not ffxCheckpoint)
-					UnityEngine.Object.DestroyImmediate(fx);
-			}
+				DestroyTransientEffect(_cachedRunOnHitEffects[i]);
 			_cachedRealEffects.Clear();
 			_cachedRunOnHitEffects.Clear();
 			for (int i = 0; i < floors.Count; i++)
@@ -2919,6 +2927,8 @@ namespace Iridium.Patches.Optimizer
 					{
 						if (dec == null || dec.sourceLevelEvent == null) continue;
 						dec.eventTweens?.Clear();
+						// The buckets are already empty. Setup mustn't remove its new NO TAG entry.
+						dec.tags?.Clear();
 						dec.Setup(dec.sourceLevelEvent, out _);
 						dec.hitOnce = false;
 					}

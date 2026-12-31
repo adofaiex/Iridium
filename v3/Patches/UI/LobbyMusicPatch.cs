@@ -1,7 +1,10 @@
 using Iridium.Config;
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
+using DG.Tweening;
 using ADOFAI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -10,7 +13,7 @@ using Iridium;
 
 namespace Iridium.Patches.UI
 {
-	[HarmonyPatch(typeof(scnLevelSelect), "Awake")]
+	[HarmonyPatch]
 	[IriPatch(Path = "ui/lobbyMusic", Pre = typeof(LobbyMusicSettings), Condition = "enableLobbyMusicPatch")]
 	public static class LobbyMusicPatch
 	{
@@ -41,10 +44,20 @@ namespace Iridium.Patches.UI
 		private static int _defaultLoadGeneration;
 		private static int _fastLoadGeneration;
 
-		[HarmonyPostfix]
-		public static void Postfix()
+		[HarmonyTargetMethods]
+		public static IEnumerable<MethodBase> TargetMethods()
 		{
-			ReloadFromSettings();
+			yield return AccessTools.Method(typeof(scnLevelSelect), "Awake");
+			yield return AccessTools.DeclaredMethod(typeof(ffxMenuPlanetSpeedChange), nameof(ffxMenuPlanetSpeedChange.StartEffect), new[] { typeof(scrPlanet) });
+		}
+
+		[HarmonyPostfix]
+		public static void Postfix(MethodBase __originalMethod)
+		{
+			if (__originalMethod.DeclaringType == typeof(scnLevelSelect))
+				ReloadFromSettings();
+			else
+				RefreshPlayback();
 		}
 
 		private static void CaptureVanillaMusic()
@@ -214,7 +227,6 @@ namespace Iridium.Patches.UI
 				return;
 			}
 
-			bool fast = Main.Settings.lobbyMusic.fastMusic;
 			CaptureVanillaMusic();
 			if (!IsCapturedTarget()) return;
 			_customMusicApplied = true;
@@ -223,18 +235,11 @@ namespace Iridium.Patches.UI
 			{
 				_defaultReady = false;
 				_defaultApplied = true;
-				_appliedDefaultClip = _defaultBgm;
-				if ((scrConductor.instance.song.clip = _defaultBgm) is null)
-				{
-					scrConductor.instance.song.Stop();
-				}
-				else
-				{
-					scrConductor.instance.song.volume = fast ? 0f : 1f;
-					scrConductor.instance.song.pitch = 1f;
-					scrConductor.instance.song.Stop();
-					if (!fast) scrConductor.instance.song.Play();
-				}
+				// An empty or failed path keeps the lobby playable while another clip loads.
+				_appliedDefaultClip = _defaultBgm != null ? _defaultBgm : _vanillaDefaultBgm;
+				scrConductor.instance.song.Stop();
+				scrConductor.instance.song.clip = _appliedDefaultClip;
+				scrConductor.instance.song.pitch = _defaultBgm != null ? 1f : _vanillaDefaultPitch;
 			}
 
 			if (_fastReady)
@@ -242,25 +247,57 @@ namespace Iridium.Patches.UI
 				_fastReady = false;
 				_fastApplied = true;
 				_appliedFastClip = _fastBgm;
-				if ((scrConductor.instance.song2.clip = _fastBgm) is null)
-				{
-					scrConductor.instance.song2.Stop();
-				}
-				else
-				{
-					scrConductor.instance.song2.pitch = 1f;
-					scrConductor.instance.song2.Stop();
-					if (fast) scrConductor.instance.song2.Play();
-
-					if (fast)
-					{
-						if (!_defaultApplied) _appliedDefaultClip = scrConductor.instance.song.clip;
-						_defaultApplied = true;
-						scrConductor.instance.song.volume = 0f;
-					}
-					scrConductor.instance.song2.volume = fast ? 1f : 0f;
-				}
+				scrConductor.instance.song2.Stop();
+				scrConductor.instance.song2.clip = _fastBgm;
+				scrConductor.instance.song2.pitch = 1f;
 			}
+			RefreshPlayback();
+		}
+
+		public static void RefreshPlayback()
+		{
+			if (!Main.Settings.lobbyMusic.enableLobbyMusicPatch || !Main.Settings.lobbyMusic.customMusic
+				|| !IsCapturedTarget()) return;
+			var player = ADOBase.controller != null ? ADOBase.controller.playerOne : null;
+			bool fast = Main.Settings.lobbyMusic.fastMusic && player != null
+				&& player.planetarySystem != null && player.planetarySystem.speed > 1f
+				&& _fastApplied && _appliedFastClip != null;
+			if (!TryOwnSource(fast)) return;
+			var active = fast ? _capturedFastSource! : _capturedDefaultSource!;
+			if (active.clip == null) return;
+			// The game's speed tile schedules a fade of song2. Cancel that fade before
+			// selecting the custom track, otherwise it can unmute the inactive source.
+			active.DOKill();
+			if (TryOwnSource(!fast))
+			{
+				var inactive = fast ? _capturedDefaultSource! : _capturedFastSource!;
+				inactive.DOKill();
+				inactive.Stop();
+				inactive.volume = 0f;
+			}
+			active.volume = 1f;
+			if (!active.isPlaying) active.Play();
+		}
+
+		// Keep ownership of both sources for restore, without changing a third-party replacement.
+		private static bool TryOwnSource(bool fastSource)
+		{
+			var source = fastSource ? _capturedFastSource! : _capturedDefaultSource!;
+			if (fastSource)
+			{
+				var expectedClip = _fastApplied ? _appliedFastClip : _vanillaFastBgm;
+				if (!ReferenceEquals(source.clip, expectedClip)) return false;
+				_fastApplied = true;
+				_appliedFastClip = source.clip;
+			}
+			else
+			{
+				var expectedClip = _defaultApplied ? _appliedDefaultClip : _vanillaDefaultBgm;
+				if (!ReferenceEquals(source.clip, expectedClip)) return false;
+				_defaultApplied = true;
+				_appliedDefaultClip = source.clip;
+			}
+			return true;
 		}
 	}
 }

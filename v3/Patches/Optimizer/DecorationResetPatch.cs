@@ -55,6 +55,8 @@ namespace Iridium.Patches.Optimizer
 						// 被事件改过：完整 Setup 复位（Setup 内部会重新登记标签索引）
 						if (touched)
 							Touched.Remove(dec);
+						// The tag index was already cleared, including the synthetic NO TAG bucket.
+						dec.tags?.Clear();
 						dec.Setup(dec.sourceLevelEvent, out _);
 						dec.hitOnce = false;
 						continue;

@@ -50,6 +50,8 @@ namespace Iridium.Patches.Optimizer
 		private static byte[]? _floorRendererMask;
 		private static bool _floorCullingActive;
 		private static bool _hasCompiled;
+		private static int _vfxPreparationDepth;
+		private static bool _compilePending;
 		private static bool _isHydrating;
 		private static bool _preScanArmed;
 
@@ -879,7 +881,7 @@ namespace Iridium.Patches.Optimizer
 						ColorG = c.g,
 						ColorB = c.b,
 						ColorA = c.a,
-						Opacity = dec.GetAlpha(),
+						Opacity = dec.opacity,
 						Depth = depth,
 						Visible = (byte)(visible && !dec.forceHide ? 1 : 0),
 						Hydrated = 1,
@@ -943,9 +945,13 @@ namespace Iridium.Patches.Optimizer
 			}
 
 			var segs = new List<TimelineSegment>(Math.Min(16384, floorCount * 2 + decoCount + vDecoCount));
-			double pitch = scrConductor.instance != null && scrConductor.instance.song != null
-				? Math.Max(0.1, scrConductor.instance.song.pitch)
-				: 1.0;
+			var conductor = scrConductor.instance;
+			float pitch = conductor != null && conductor.song != null ? conductor.song.pitch : 1f;
+			if (!(pitch > 0f) || float.IsInfinity(pitch)) pitch = 1f;
+			var quality = ADOBase.customLevel == null || ADOBase.isInternalLevel
+				? ADOBase.controller.visualQuality : VisualQuality.High;
+			var visuals = ADOBase.customLevel == null ? ADOBase.controller.visualEffects : VisualEffects.Full;
+			var schedule = new List<(double Time, int Floor, int Order, ffxPlusBase? Effect, int VirtualIndex)>();
 
 			for (int fi = 0; fi < floorCount; fi++)
 			{
@@ -954,11 +960,53 @@ namespace Iridium.Patches.Optimizer
 				var effects = floor.plusEffects;
 				if (effects == null || effects.Count == 0) continue;
 
-				double startTime = floor.entryTime;
 				for (int ei = 0; ei < effects.Count; ei++)
 				{
 					var fx = effects[ei];
-					if (fx == null || !fx.enabled) continue;
+					if (fx == null || !fx.enabled || fx.runManually || fx.runOnHit) continue;
+					if (fx.conditionalInfo != null && Array.IndexOf(fx.conditionalInfo, true) >= 0) continue;
+					if (fx is not ffxMoveFloorPlus && fx is not ffxMoveDecorationsPlus) continue;
+					if (!EditorPlayTransitionPatch.IsAllowed(fx, quality, visuals)) continue;
+					double time = fx.startTime - fx.startEffectOffset;
+					if (double.IsNaN(time) || double.IsInfinity(time)) continue;
+					schedule.Add((time, fi, schedule.Count, fx, -1));
+				}
+			}
+
+			var vTimeline = EditorPlayTransitionPatch._virtualTimeline;
+			if (ADOBase.isLevelEditor && Main.Settings.optimizer.optimizeEditorPlayTransition)
+			{
+				int vCount = Math.Min(EditorPlayTransitionPatch._virtualCount, vTimeline.Length);
+				for (int vi = 0; vi < vCount; vi++)
+				{
+					ref var entry = ref vTimeline[vi];
+					if (entry.Kind != EditorPlayTransitionPatch.KindMoveTrack && entry.Kind != EditorPlayTransitionPatch.KindMoveDeco) continue;
+					entry.OwnedByCustomEngine = false;
+					if (entry.Event != null && !double.IsNaN(entry.StartTime) && !double.IsInfinity(entry.StartTime))
+						schedule.Add((entry.StartTime, entry.SeqID, schedule.Count, null, vi));
+				}
+			}
+			schedule.Sort(static (a, b) =>
+			{
+				int cmp = a.Time.CompareTo(b.Time);
+				if (cmp == 0) cmp = a.Floor.CompareTo(b.Floor);
+				return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
+			});
+			foreach (var item in schedule)
+			{
+				double startTime = item.Time;
+				if (item.VirtualIndex >= 0)
+				{
+					ref var entry = ref vTimeline[item.VirtualIndex];
+					var host = EditorPlayTransitionPatch.PrepareVirtualHost(ref entry, floors, ignoreOwnership: true);
+					if (host == null || !EditorPlayTransitionPatch.IsAllowed(host, quality, visuals)) continue;
+					if (host is ffxMoveFloorPlus vmt)
+						entry.OwnedByCustomEngine = CompileVirtualMoveFloor(vmt, startTime, false);
+					else if (host is ffxMoveDecorationsPlus vmd)
+						entry.OwnedByCustomEngine = CompileVirtualMoveDeco(vmd, startTime, false, out bool hasRealTargets) && !hasRealTargets;
+				}
+				else if (item.Effect is { } fx)
+				{
 
 					if (fx is ffxMoveFloorPlus mt)
 					{
@@ -969,7 +1017,7 @@ namespace Iridium.Patches.Optimizer
 						if (e >= floorCount) e = floorCount - 1;
 						int step = Math.Max(1, 1 + mt.gapLength);
 
-						float dur = (float)Math.Max(0.0, mt.duration);
+						float dur = ToSongDuration(mt.duration);
 						double endTime = startTime + dur;
 						int easeId = (int)mt.ease;
 
@@ -1027,7 +1075,7 @@ namespace Iridium.Patches.Optimizer
 					}
 					else if (fx is ffxMoveDecorationsPlus md && decManager != null && !md.imageFilenameUsed && CanCompileDecoEffect(md))
 					{
-						float dur = (float)Math.Max(0.0, md.duration);
+						float dur = ToSongDuration(md.duration);
 						double endTime = startTime + dur;
 						int easeId = (int)md.ease;
 						bool isRelative = md.movementType == DecPlacementType.LastPosition;
@@ -1239,6 +1287,10 @@ namespace Iridium.Patches.Optimizer
 				}
 			}
 
+			// Custom-chart durations use a pitch-adjusted crotchet (real seconds).
+			// On hardbaked charts vanilla divides duration by pitch at StartEffect.
+			float ToSongDuration(float duration) => Math.Max(0f, ADOBase.customLevel != null ? duration * pitch : duration);
+
 			bool CompileVirtualMoveFloor(ffxMoveFloorPlus mt, double startTime, bool registerCompiled)
 			{
 				int s = mt.start;
@@ -1253,7 +1305,7 @@ namespace Iridium.Patches.Optimizer
 					if (tf != null && tf.freeroamArea != null)
 						return false;
 				}
-				float dur = (float)Math.Max(0.0, mt.duration);
+				float dur = ToSongDuration(mt.duration);
 				double endTime = startTime + dur;
 				int easeId = (int)mt.ease;
 				Vector2 targetScale = !float.IsNaN(mt.targetScale)
@@ -1313,7 +1365,7 @@ namespace Iridium.Patches.Optimizer
 				hasRealTargets = false;
 				if (decManager == null || !CanCompileDecoEffect(md))
 					return false;
-				float dur = (float)Math.Max(0.0, md.duration);
+				float dur = ToSongDuration(md.duration);
 				double endTime = startTime + dur;
 				int easeId = (int)md.ease;
 				bool isRelative = md.movementType == DecPlacementType.LastPosition;
@@ -1552,38 +1604,6 @@ namespace Iridium.Patches.Optimizer
 				return anyTarget;
 			}
 
-			if (ADOBase.isLevelEditor && Main.Settings.optimizer.optimizeEditorPlayTransition)
-			{
-				var vTimeline = EditorPlayTransitionPatch._virtualTimeline;
-				int vCount = Math.Min(EditorPlayTransitionPatch._virtualCount, vTimeline.Length);
-				for (int vi = 0; vi < vCount; vi++)
-				{
-					ref var entry = ref vTimeline[vi];
-					if (entry.Kind != EditorPlayTransitionPatch.KindMoveTrack && entry.Kind != EditorPlayTransitionPatch.KindMoveDeco)
-						continue;
-					if (entry.Event == null)
-					{
-						entry.OwnedByCustomEngine = false;
-						continue;
-					}
-					entry.OwnedByCustomEngine = false;
-					var host = EditorPlayTransitionPatch.PrepareVirtualHost(ref entry, floors, ignoreOwnership: true);
-					if (entry.Kind == EditorPlayTransitionPatch.KindMoveTrack)
-					{
-						if (host is ffxMoveFloorPlus vmt && CompileVirtualMoveFloor(vmt, entry.StartTime, false))
-							entry.OwnedByCustomEngine = true;
-					}
-					else
-					{
-						if (host is ffxMoveDecorationsPlus vmd)
-						{
-							bool compiled = CompileVirtualMoveDeco(vmd, entry.StartTime, false, out bool hasRealTargets);
-							entry.OwnedByCustomEngine = compiled && !hasRealTargets;
-						}
-					}
-				}
-			}
-
 			_floors = floors;
 			_floorSoA = floorSoA;
 			_virtualFloors = virtualFloors;
@@ -1596,13 +1616,30 @@ namespace Iridium.Patches.Optimizer
 
 			if (segs.Count > 0)
 			{
-				var eng = PlaybackSessionManager.InstallTimeline(PlaybackSessionManager.ToArray(segs), managedEaseEval: ManagedEase);
+				var segments = PlaybackSessionManager.ToArray(segs);
+				TruncateSupersededSegments(segments);
+				var eng = PlaybackSessionManager.InstallTimeline(segments, managedEaseEval: ManagedEase);
 				_hasCompiled = true;
 				Main.Logger?.Log($"[PlaybackEngine] Compiled floors={floorCount} (pages={virtualFloors.PageCount}, culling={_floorCullingActive}), floorFx={_compiledFloorEffects.Count}, decoFx={_compiledDecoEffects.Count}, vanillaDecos={decoCount}, virtualDecos={vDecoCount}, segs={segs.Count}, backend={(eng.UsingNative ? "rust" : "managed")}");
 			}
 			else if (vDecoCount > 0 || _floorCullingActive)
 			{
 				Main.Logger?.Log($"[PlaybackEngine] Active without timeline segs: floors={floorCount} (culling={_floorCullingActive}), virtualDecos={vDecoCount}");
+			}
+		}
+
+		// Replacing a DOTween channel completes and kills the previous tween.
+		// Its old tail must not resume when the replacement is shorter or instant.
+		private static void TruncateSupersededSegments(TimelineSegment[] segments)
+		{
+			var previous = new Dictionary<ulong, int>();
+			for (int i = 0; i < segments.Length; i++)
+			{
+				ref var next = ref segments[i];
+				ulong key = ((ulong)next.EntityId << 8) | next.Channel;
+				if (previous.TryGetValue(key, out int index) && segments[index].EndTime > next.StartTime)
+					segments[index].EndTime = next.StartTime; // Keep the original easing duration.
+				previous[key] = i;
 			}
 		}
 
@@ -1873,23 +1910,81 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
-		[HarmonyPatch(typeof(scnGame), nameof(scnGame.Play))]
+		[HarmonyPatch(typeof(scnGame), nameof(scnGame.PrepVfx), new[] { typeof(List<scrFloor>), typeof(int), typeof(List<LevelEvent>), typeof(bool) })]
 		public static class CompileOnPlayPatch
 		{
-			[HarmonyPostfix]
-			public static void Postfix(scnGame __instance)
+			[HarmonyPrefix]
+			[HarmonyPriority(Priority.First)]
+			public static void Prefix(out bool __state)
 			{
+				__state = false;
 				if (!PlaybackSessionManager.Guard.IsSessionActive)
 					PlaybackSessionManager.BeginSession(IsDesiredEnabled);
-				if (PlaybackSessionManager.IsSessionEngineActive)
-					CompileFromCurrentScene(__instance);
+				if (!PlaybackSessionManager.IsSessionEngineActive) return;
+				RestoreAllFloorRenderers();
+				_hasCompiled = false;
+				_lastTickFrame = -1;
+				_compilePending = true;
+				_vfxPreparationDepth++;
+				__state = true;
+			}
+
+			[HarmonyPostfix]
+			public static void Postfix(bool __state)
+			{
+				// Checkpoint preparation has no initial scrub, so compile here as well.
+				if (__state) CompilePendingTimeline();
+			}
+
+			[HarmonyFinalizer]
+			public static void Finalizer(bool __state)
+			{
+				if (__state && --_vfxPreparationDepth == 0) _compilePending = false;
+			}
+		}
+
+		// PrepVfx sets manual conditions and decoration origins before its initial
+		// scrub. Compile at that boundary so neither is captured too early.
+		[HarmonyPatch(typeof(scrVfxPlus), nameof(scrVfxPlus.ScrubToTime))]
+		public static class CompileBeforeInitialScrubPatch
+		{
+			[HarmonyPrefix]
+			[HarmonyPriority(Priority.First)]
+			public static void Prefix()
+			{
+				if (_vfxPreparationDepth > 0) CompilePendingTimeline();
+			}
+		}
+
+		private static void CompilePendingTimeline()
+		{
+			if (!_compilePending) return;
+			_compilePending = false;
+			if (PlaybackSessionManager.IsSessionEngineActive)
+				CompileFromCurrentScene(ADOBase.customLevel);
+		}
+
+		[HarmonyPatch(typeof(ffxPlusBase), nameof(ffxPlusBase.ScrubToTime))]
+		public static class SkipCompiledScrubPatch
+		{
+			[HarmonyPrefix, HarmonyPriority(Priority.First)]
+			public static bool Prefix(ffxPlusBase __instance, float t)
+			{
+				if (!_hasCompiled || !PlaybackSessionManager.IsSessionEngineActive) return true;
+				bool compiled = __instance is ffxMoveFloorPlus mt && _compiledFloorEffects.Contains(mt)
+					|| __instance is ffxMoveDecorationsPlus md && _compiledDecoEffects.Contains(md);
+				if (!compiled) return true;
+				// The timeline owns these channels. Vanilla's eventTweens getter can
+				// otherwise seek or complete an unrelated manual tween on the target.
+				if (t >= __instance.startTime) __instance.triggered = true;
+				return false;
 			}
 		}
 
 		[HarmonyPatch(typeof(ffxMoveFloorPlus), nameof(ffxMoveFloorPlus.StartEffect))]
 		public static class SkipCompiledMoveFloorPatch
 		{
-			[HarmonyPrefix]
+			[HarmonyPrefix, HarmonyPriority(Priority.First)]
 			public static bool Prefix(ffxMoveFloorPlus __instance)
 			{
 				if (!_hasCompiled || !PlaybackSessionManager.IsSessionEngineActive)
@@ -1901,7 +1996,7 @@ namespace Iridium.Patches.Optimizer
 		[HarmonyPatch(typeof(ffxMoveDecorationsPlus), nameof(ffxMoveDecorationsPlus.StartEffect))]
 		public static class SkipCompiledMoveDecoPatch
 		{
-			[HarmonyPrefix]
+			[HarmonyPrefix, HarmonyPriority(Priority.First)]
 			public static bool Prefix(ffxMoveDecorationsPlus __instance)
 			{
 				if (!PlaybackSessionManager.IsSessionEngineActive)

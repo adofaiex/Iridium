@@ -36,6 +36,7 @@ namespace Iridium.Patches
             [HarmonyPrefix]
             public static void Prefix(List<scrFloor> floors, List<LevelEvent> events)
             {
+                DecorationLoad.Current?.BeginApplyingEvents(floors);
                 if (!Main.Settings.optimizer.cacheFloorEvents) return;
 
                 try
@@ -162,6 +163,122 @@ namespace Iridium.Patches
 
         #region Frame-Spread Decoration Loading
 
+        // LoadAndPlayLevel calls ApplyEventsToFloors, ResetDecorations and Play as
+        // soon as UpdateDecorationObjects returns, even if the loader yielded.
+        internal sealed class DecorationLoad
+        {
+            internal static DecorationLoad? Current { get; private set; }
+            internal readonly scnGame Game;
+            private bool _reset;
+            private (int seqID, bool isRestart)? _play;
+            private readonly Action _cancel;
+            private readonly List<ffxPlusBase> _hitboxEvents = new();
+
+            internal DecorationLoad(scnGame game, Action cancel)
+            {
+                Game = game;
+                _cancel = cancel;
+                Current = this;
+            }
+
+            internal static void CancelCurrent() => Current?._cancel();
+
+            internal void BeginApplyingEvents(List<scrFloor> floors)
+            {
+                if (ReferenceEquals(Game.levelMaker.listFloors, floors)) _hitboxEvents.Clear();
+            }
+
+            internal void Finish(bool resume)
+            {
+                if (Current != this) return;
+                Current = null;
+                if (!resume || Game == null || Game.decManager == null) return;
+
+                // Synchronous completion leaves the original reset and play intact.
+                if (_reset)
+                {
+                    try
+                    {
+                        var manager = Game.decManager;
+                        // Setup removes stale tags after synthesizing the NO TAG entry.
+                        foreach (var dec in manager.allDecorations)
+                            if (dec != null && dec.tags is { Length: 1 } && dec.tags[0] == "NO TAG")
+                                dec.tags = Array.Empty<string>();
+                        manager.ResetDecorations();
+                        BindHitboxEvents(manager);
+                    }
+                    catch (Exception ex)
+                    {
+                        Main.Logger?.Error($"[LoadingOptimization] Failed to rebuild decoration event bindings: {ex}");
+                        return;
+                    }
+                }
+                if (_play is { } play) Game.Play(play.seqID, play.isRestart);
+            }
+
+            private void BindHitboxEvents(scrDecorationManager manager)
+            {
+                manager.ResetDecorationHitboxEvents();
+                if (manager.hitboxEventTagDecorations.Count == 0) return;
+
+                // Repeat only ApplyEvent's tag lookup. Reapplying all events would
+                // destroy and recreate the effects already attached to the floors.
+                foreach (var effect in _hitboxEvents)
+                {
+                    if (effect == null || effect.sourceLevelEvent == null ||
+                        !effect.sourceLevelEvent.data.ContainsKey("eventTag")) continue;
+                    string tags = effect.sourceLevelEvent.GetString("eventTag");
+                    if (string.IsNullOrEmpty(tags)) continue;
+                    foreach (string tag in tags.Split(' '))
+                    {
+                        if (!manager.hitboxEventTagDecorations.TryGetValue(tag, out var targets)) continue;
+                        foreach (var target in targets)
+                            if (target != null) target.hitboxEvents.Add(effect);
+                        effect.runManually = true;
+                    }
+                }
+            }
+
+            // The original pass expands each source event and its repeats before
+            // moving to the next event. A floor scan would reorder those effects.
+            [HarmonyPatch(typeof(scnGame), nameof(scnGame.ApplyEvent))]
+            public static class CaptureHitboxEventPatch
+            {
+                [HarmonyPostfix]
+                public static void Postfix(List<scrFloor> floors, ffxPlusBase __result)
+                {
+                    var load = Current;
+                    if (load != null && __result != null &&
+                        ReferenceEquals(load.Game.levelMaker.listFloors, floors))
+                        load._hitboxEvents.Add(__result);
+                }
+            }
+
+            [HarmonyPatch(typeof(scrDecorationManager), nameof(scrDecorationManager.ResetDecorations))]
+            public static class ResetDecorationsPatch
+            {
+                [HarmonyPrefix, HarmonyPriority(Priority.First)]
+                public static bool Prefix(scrDecorationManager __instance)
+                {
+                    if (Current is not { } load || !ReferenceEquals(load.Game.decManager, __instance)) return true;
+                    load._reset = true;
+                    return false;
+                }
+            }
+
+            [HarmonyPatch(typeof(scnGame), nameof(scnGame.Play), typeof(int), typeof(bool))]
+            public static class PlayPatch
+            {
+                [HarmonyPrefix, HarmonyPriority(Priority.First)]
+                public static bool Prefix(scnGame __instance, int __0, bool __1)
+                {
+                    if (Current is not { } load || !ReferenceEquals(load.Game, __instance)) return true;
+                    load._play = (__0, __1);
+                    return false;
+                }
+            }
+        }
+
         /// <summary>
         /// Spread CreateDecoration across frames using a per-frame count + time budget
         /// rather than a fixed count, so a few thousand decorations in one frame cannot hang.
@@ -170,29 +287,24 @@ namespace Iridium.Patches
         public static class FrameSpreadDecorationLoadingPatch
         {
             private static readonly Queue<LevelEvent> _pendingDecorations = new();
-            private static bool _isLoading = false;
+            private static DecorationLoad? _load;
+            private static IEnumerator? _work;
             private static readonly List<GraphicRaycaster> _disabledRaycasters = new();
             private static bool _cancelled = false;
-            private static bool _allowCompletionReset;
-            private static scnGame? _pendingGame;
-            private static bool _playWasBlocked;
-            private static int _pendingPlaySeqID;
-            private static bool _pendingPlayIsRestart;
             private static bool _uiCompleted;
             private static GameObject? _loadingTextObj;
             private static Text? _loadingText;
 
-            public static bool IsLoading => _isLoading;
+            public static bool IsLoading => _load != null;
 
             private const float TIME_BUDGET_PER_FRAME = 0.012f;
 
             [HarmonyPrefix]
             public static bool Prefix(scnGame __instance, bool reloadDecorations)
             {
+                DecorationLoad.CancelCurrent();
                 if (!Main.Settings.optimizer.enableOptimizer || !Main.Settings.optimizer.frameSpreadDecorationLoading)
                     return true;
-
-                if (_isLoading) return false;
 
                 if (ADOBase.isOfficialLevel) return true;
 
@@ -215,7 +327,6 @@ namespace Iridium.Patches
 
                     Main.Logger?.Log($"[LoadingOptimization] Frame-spread loading {totalActive} decorations ({decorations.Count} total)");
 
-                    _isLoading = true;
                     _pendingDecorations.Clear();
                     _disabledRaycasters.Clear();
 
@@ -229,14 +340,15 @@ namespace Iridium.Patches
 
                     ShowLoadingText();
 
-                    _pendingGame = __instance;
-                    __instance.StartCoroutine(FrameSpreadLoadCoroutine(__instance));
+                    _load = new DecorationLoad(__instance, CancelForReload);
+                    _work = FrameSpreadLoadCoroutine(_load);
+                    __instance.StartCoroutine(_work);
                     return false;
                 }
                 catch (System.Exception ex)
                 {
                     Main.Logger?.Error($"[LoadingOptimization] FrameSpreadDecorationLoading failed: {ex}");
-                    CleanupState();
+                    CleanupState(resume: false);
                     return true;
                 }
             }
@@ -282,17 +394,40 @@ namespace Iridium.Patches
 
             public static void Cancel()
             {
-                // The shared Stop button is also shown for FastChart loading. A
-                // cancellation with no active frame-spread operation must be a no-op.
-                if (!_isLoading) return;
-                _cancelled = true;
+                OnSettingDisabled();
             }
 
-            private static System.Collections.IEnumerator FrameSpreadLoadCoroutine(scnGame instance)
+            internal static void OnSettingDisabled()
             {
-                scnGame? gameToPlay = null;
-                int playSeqID = 0;
-                bool playIsRestart = false;
+                var load = _load;
+                var work = _work;
+                if (load == null || work == null) return;
+                try
+                {
+                    // UpdateDecorationObjects was skipped. Finish its work before
+                    // unpatching or releasing the deferred Play call.
+                    while (_load == load && work.MoveNext()) { }
+                }
+                catch (Exception ex)
+                {
+                    Main.Logger?.Error($"[LoadingOptimization] Failed to finish loading: {ex}");
+                }
+                finally
+                {
+                    if (_load == load) CleanupState(resume: false);
+                }
+            }
+
+            private static void CancelForReload()
+            {
+                _cancelled = true;
+                CleanupState(resume: false);
+            }
+
+            private static System.Collections.IEnumerator FrameSpreadLoadCoroutine(DecorationLoad load)
+            {
+                var instance = load.Game;
+                bool completed = false;
                 try
                 {
                     int maxPerFrame = Main.Settings.optimizer.decorationsPerFrame;
@@ -333,7 +468,9 @@ namespace Iridium.Patches
                             catch (System.Exception ex)
                             {
                                 Main.Logger?.Error($"[LoadingOptimization] Failed to create decoration: {ex}");
+                                throw;
                             }
+                            if (_load != load) yield break;
                             processed++;
 
                             // 超过帧时间预算则提前退出本帧
@@ -345,6 +482,7 @@ namespace Iridium.Patches
                         {
                             UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingDecorationsProgress", processed, total));
                             yield return null;
+                            if (_load != load) yield break;
                         }
                     }
 
@@ -408,7 +546,9 @@ namespace Iridium.Patches
                                 catch (System.Exception ex)
                                 {
                                     Main.Logger?.Error($"[LoadingOptimization] Failed to load MoveDecoration image: {ex}");
+                                    throw;
                                 }
+                                if (_load != load) yield break;
                                 loadedImages++;
                             }
                             while (loadedImages < moveDecImages.Count && Time.realtimeSinceStartup - frameStart <= TIME_BUDGET_PER_FRAME);
@@ -418,6 +558,7 @@ namespace Iridium.Patches
                             UI.VRAMNotificationUI.UpdateProgress(Localization.Get("LoadingMoveDecImagesProgress", loadedImages, moveDecImages.Count));
                             UpdateLoadingText(loadedImages, moveDecImages.Count, "LoadingMoveDecImagesProgress");
                             yield return null;
+                            if (_load != load) yield break;
                         }
 
                         Main.Logger?.Log($"[LoadingOptimization] Preloaded {loadedImages}/{moveDecImages.Count} unique MoveDecoration images");
@@ -455,72 +596,21 @@ namespace Iridium.Patches
                         _uiCompleted = true;
                     }
 
-                    if (instance != null && instance.decManager != null)
-                    {
-                        // The completion pass intentionally runs while the loader
-                        // state is still active; let this one internal rebuild
-                        // through the guard before releasing the loading state.
-                        _allowCompletionReset = true;
-                        try
-                        {
-                            instance.decManager.ResetDecorations();
-                        }
-                        finally
-                        {
-                            _allowCompletionReset = false;
-                        }
-                    }
-
-                    gameToPlay = (_pendingGame != null && _playWasBlocked) ? _pendingGame : null;
-                    playSeqID = _pendingPlaySeqID;
-                    playIsRestart = _pendingPlayIsRestart;
+                    completed = true;
                 }
                 finally
                 {
-                    CleanupState();
-                }
-                gameToPlay?.Play(playSeqID, playIsRestart);
-            }
-
-            [HarmonyPatch(typeof(scrDecorationManager), "ResetDecorations")]
-            public static class ResetDecorations_Patch
-            {
-                [HarmonyPrefix]
-                public static bool Prefix()
-                {
-                    if (_isLoading && !_allowCompletionReset) return false;
-                    return true;
+                    if (_load == load) CleanupState(resume: completed);
                 }
             }
 
-            [HarmonyPatch(typeof(scnGame), "Play",
-                new Type[] { typeof(int), typeof(bool) })]
-            public static class Play_Patch
+            private static void CleanupState(bool resume)
             {
-                [HarmonyPrefix]
-                public static bool Prefix(int __0, bool __1)
-                {
-                    if (_isLoading)
-                    {
-                        _playWasBlocked = true;
-                        _pendingPlaySeqID = __0;
-                        _pendingPlayIsRestart = __1;
-                        return false;
-                    }
-                    return true;
-                }
-            }
-
-            private static void CleanupState()
-            {
+                var load = _load;
+                _load = null;
+                _work = null;
                 bool completeNotification = !_uiCompleted;
-                _isLoading = false;
                 _cancelled = false;
-                _allowCompletionReset = false;
-                _pendingGame = null;
-                _playWasBlocked = false;
-                _pendingPlaySeqID = 0;
-                _pendingPlayIsRestart = false;
                 _uiCompleted = false;
                 _pendingDecorations.Clear();
                 RestoreUIInput();
@@ -543,9 +633,13 @@ namespace Iridium.Patches
                         Main.Logger?.Error($"[LoadingOptimization] Failed to complete loading notification: {ex}");
                     }
                 }
+                load?.Finish(resume);
             }
 
-            internal static void CleanupAfterSceneDestroy() => CleanupState();
+            internal static void CleanupAfterSceneDestroy(scnGame game)
+            {
+                if (ReferenceEquals(_load?.Game, game)) CleanupState(resume: false);
+            }
 
             private static void ShowLoadingText()
             {
@@ -590,11 +684,13 @@ namespace Iridium.Patches
         [HarmonyPatch(typeof(scnGame), "OnDestroy")]
         public static class LoadingOptimizationCleanupPatch
         {
+            [HarmonyPrefix]
+            public static void Prefix(scnGame __instance) =>
+                FrameSpreadDecorationLoadingPatch.CleanupAfterSceneDestroy(__instance);
+
             [HarmonyPostfix]
             public static void Postfix()
             {
-                FrameSpreadDecorationLoadingPatch.Cancel();
-                FrameSpreadDecorationLoadingPatch.CleanupAfterSceneDestroy();
                 if (!Main.Settings.optimizer.enableOptimizer) return;
 
                 _floorEventsCache?.Clear();
