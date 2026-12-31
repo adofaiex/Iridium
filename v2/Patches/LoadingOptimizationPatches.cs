@@ -468,7 +468,6 @@ namespace Iridium.Patches
                             catch (System.Exception ex)
                             {
                                 Main.Logger?.Error($"[LoadingOptimization] Failed to create decoration: {ex}");
-                                throw;
                             }
                             if (_load != load) yield break;
                             processed++;
@@ -546,7 +545,6 @@ namespace Iridium.Patches
                                 catch (System.Exception ex)
                                 {
                                     Main.Logger?.Error($"[LoadingOptimization] Failed to load MoveDecoration image: {ex}");
-                                    throw;
                                 }
                                 if (_load != load) yield break;
                                 loadedImages++;

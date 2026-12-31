@@ -1036,7 +1036,6 @@ namespace Iridium.Patches.Optimizer
 						catch (Exception ex)
 						{
 							Main.Logger?.Error($"[FastLoad] Failed to create decoration: {ex}");
-							throw;
 						}
 						finally
 						{
@@ -1099,7 +1098,6 @@ namespace Iridium.Patches.Optimizer
 							catch (Exception ex)
 							{
 								Main.Logger?.Error($"[FastLoad] Failed to load MoveDecoration image {key}: {ex.Message}");
-								throw;
 							}
 							finally
 							{
