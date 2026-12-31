@@ -959,8 +959,8 @@ jobs:
         for gv in v2 v3; do
           find native -maxdepth 1 -type f -exec cp {} "stage/${gv}/" \;
           ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
-          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}.zip" .)
-          echo "${gv}_zip=Iridium_${ver}.zip" >> "$GITHUB_OUTPUT"
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_universal.zip" .)
+          echo "${gv}_zip=Iridium_${ver}_universal.zip" >> "$GITHUB_OUTPUT"
           echo "${gv}_tag=${ver}" >> "$GITHUB_OUTPUT"
         done
         ls -la Iridium_*.zip
@@ -968,7 +968,7 @@ jobs:
     - uses: actions/upload-artifact@v4
       with:
         name: iridium-universal
-        path: Iridium_*.zip
+        path: Iridium_*_universal.zip
         retention-days: 7
 
     - name: Upload universal assets to release
@@ -1022,7 +1022,7 @@ jobs:
             const entry = (zipTag) => ({
               Id: 'Iridium',
               Version: '$baseTag',
-              DownloadUrl: 'https://github.com/adofaiex/Iridium/releases/download/$tagName/Iridium_' + zipTag + '.zip'
+              DownloadUrl: 'https://github.com/adofaiex/Iridium/releases/download/$tagName/Iridium_' + zipTag + '_universal.zip'
             });
             fs.writeFileSync('Iridium/Repository_snapshot.json', JSON.stringify({ Releases: [entry('$v3Tag')] }, null, 2) + '\n');
             fs.writeFileSync('Iridium/Repository_snapshot_v2.json', JSON.stringify({ Releases: [entry('$v2Tag')] }, null, 2) + '\n');
@@ -1034,7 +1034,7 @@ jobs:
             const entry = (zipTag) => ({
               Id: 'Iridium',
               Version: '$baseTag',
-              DownloadUrl: 'https://github.com/adofaiex/Iridium/releases/download/$tagName/Iridium_' + zipTag + '.zip'
+              DownloadUrl: 'https://github.com/adofaiex/Iridium/releases/download/$tagName/Iridium_' + zipTag + '_universal.zip'
             });
             fs.writeFileSync('Iridium/Repository.json', JSON.stringify({ Releases: [entry('$v3Tag')] }, null, 2) + '\n');
             fs.writeFileSync('Iridium/Repository_v2.json', JSON.stringify({ Releases: [entry('$v2Tag')] }, null, 2) + '\n');
@@ -1045,4 +1045,5 @@ jobs:
         git config user.email "github-actions[bot]@users.noreply.github.com"
         git commit -m "auto-update Repository.json / Repository_v2.json for $baseTag" || true
         git push origin main
+
 
