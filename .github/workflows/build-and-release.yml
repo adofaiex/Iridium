@@ -566,7 +566,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-      with: { sparse-checkout: scripts }
     - uses: actions/setup-node@v4
       with: { node-version: '24' }
     - uses: actions/download-artifact@v4
@@ -604,7 +603,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-      with: { sparse-checkout: scripts }
     - uses: actions/setup-node@v4
       with: { node-version: '24' }
     - uses: actions/download-artifact@v4
@@ -642,7 +640,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-      with: { sparse-checkout: scripts }
     - uses: actions/setup-node@v4
       with: { node-version: '24' }
     - uses: actions/download-artifact@v4
@@ -680,7 +677,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-      with: { sparse-checkout: scripts }
     - uses: actions/setup-node@v4
       with: { node-version: '24' }
     - uses: actions/download-artifact@v4
@@ -718,7 +714,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-      with: { sparse-checkout: scripts }
     - uses: actions/setup-node@v4
       with: { node-version: '24' }
     - uses: actions/download-artifact@v4
@@ -756,7 +751,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-      with: { sparse-checkout: scripts }
     - uses: actions/setup-node@v4
       with: { node-version: '24' }
     - uses: actions/download-artifact@v4
@@ -794,7 +788,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-      with: { sparse-checkout: scripts }
     - uses: actions/setup-node@v4
       with: { node-version: '24' }
     - uses: actions/download-artifact@v4
@@ -832,7 +825,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-      with: { sparse-checkout: scripts }
     - uses: actions/setup-node@v4
       with: { node-version: '24' }
     - uses: actions/download-artifact@v4
@@ -870,7 +862,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-      with: { sparse-checkout: scripts }
     - uses: actions/setup-node@v4
       with: { node-version: '24' }
     - uses: actions/download-artifact@v4
@@ -1054,3 +1045,4 @@ jobs:
         git config user.email "github-actions[bot]@users.noreply.github.com"
         git commit -m "auto-update Repository.json / Repository_v2.json for $baseTag" || true
         git push origin main
+
