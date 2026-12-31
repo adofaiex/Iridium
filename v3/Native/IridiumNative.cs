@@ -535,7 +535,14 @@ namespace Iridium.Native
                 // bionic is checked first: it reports as Linux, but needs the bionic build
                 // (CI: build-native.sh --bionic), not the glibc slices below.
                 if (IsBionic)
-                    return "libiridium_core_bionic_arm64.so";
+                {
+                    switch (RuntimeInformation.ProcessArchitecture)
+                    {
+                        case Architecture.Arm64: return "libiridium_core_bionic_arm64.so";
+                        case Architecture.Arm:   return "libiridium_core_bionic_armv7.so";
+                        default:                 return "libiridium_core_bionic_amd64.so";
+                    }
+                }
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                     return "iridium_core.dll";
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))

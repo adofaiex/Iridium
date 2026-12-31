@@ -26,14 +26,20 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 cross=false
 universal=false
 arm=false
+armv7=false
 bionic=false
+bionic_amd64=false
+bionic_armv7=false
 args=()
 for a in "$@"; do
     case "$a" in
         --cross)     cross=true ;;
         --universal) universal=true ;;
         --arm)       arm=true ;;
+        --armv7)     armv7=true ;;
         --bionic)    bionic=true ;;
+        --bionic-amd64) bionic_amd64=true ;;
+        --bionic-armv7) bionic_armv7=true ;;
         *)           args+=("$a") ;;
     esac
 done
@@ -131,4 +137,62 @@ if [ "$bionic" = true ]; then
         cargo build --release --target "$target" ${args[@]+"${args[@]}"}
     cp "target/$target/release/libiridium_core.so" "$repo/out/native/libiridium_core_bionic_arm64.so"
     echo "staged: $repo/out/native/libiridium_core_bionic_arm64.so ($target)"
+fi
+
+# --armv7: cross-compile the Linux ARMv7 (arm-v7a) glibc slice.
+if [ "$armv7" = true ]; then
+    target="armv7-unknown-linux-gnueabihf"
+    env_key="CARGO_TARGET_$(echo "$target" | tr 'a-z-' 'A-Z_')_LINKER"
+    if command -v rustup >/dev/null 2>&1; then
+        rustup target add "$target" >/dev/null 2>&1 || true
+    fi
+    env "$env_key=arm-linux-gnueabihf-gcc" cargo build --release --target "$target" ${args[@]+"${args[@]}"}
+    cp "target/$target/release/libiridium_core.so" "$repo/out/native/libiridium_core_armv7.so"
+    echo "staged: $repo/out/native/libiridium_core_armv7.so ($target)"
+fi
+
+# NDK helper for the bionic cross slices.
+bionic_linker() {
+    local clang="$1"
+    local ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+    if [ -z "$ndk" ]; then
+        echo "build-native.sh: bionic cross build needs ANDROID_NDK_HOME (or ANDROID_NDK_LATEST_HOME)" >&2
+        exit 1
+    fi
+    case "$(uname -s)" in
+        Darwin)               ndk_host="darwin-x86_64"; ndk_ext="" ;;
+        MINGW*|MSYS*|CYGWIN*) ndk_host="windows-x86_64"; ndk_ext=".cmd" ;;
+        *)                    ndk_host="linux-x86_64"; ndk_ext="" ;;
+    esac
+    echo "$ndk/toolchains/llvm/prebuilt/$ndk_host/bin/$clang$ndk_ext"
+}
+
+# --bionic-amd64: cross-compile the bionic x86_64 slice (emulator / x86_64 Android).
+if [ "$bionic_amd64" = true ]; then
+    target="x86_64-linux-android"
+    linker="$(bionic_linker x86_64-linux-android26-clang)"
+    triple_key="$(echo "$target" | tr 'a-z-' 'A-Z_')"
+    if command -v rustup >/dev/null 2>&1; then
+        rustup target add "$target" >/dev/null 2>&1 || true
+    fi
+    env "CARGO_TARGET_${triple_key}_LINKER=$linker" \
+        "CARGO_TARGET_${triple_key}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
+        cargo build --release --target "$target" ${args[@]+"${args[@]}"}
+    cp "target/$target/release/libiridium_core.so" "$repo/out/native/libiridium_core_bionic_amd64.so"
+    echo "staged: $repo/out/native/libiridium_core_bionic_amd64.so ($target)"
+fi
+
+# --bionic-armv7: cross-compile the bionic ARMv7 slice (armeabi-v7a).
+if [ "$bionic_armv7" = true ]; then
+    target="armv7-linux-androideabi"
+    linker="$(bionic_linker armv7a-linux-androideabi26-clang)"
+    triple_key="$(echo "$target" | tr 'a-z-' 'A-Z_')"
+    if command -v rustup >/dev/null 2>&1; then
+        rustup target add "$target" >/dev/null 2>&1 || true
+    fi
+    env "CARGO_TARGET_${triple_key}_LINKER=$linker" \
+        "CARGO_TARGET_${triple_key}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
+        cargo build --release --target "$target" ${args[@]+"${args[@]}"}
+    cp "target/$target/release/libiridium_core.so" "$repo/out/native/libiridium_core_bionic_armv7.so"
+    echo "staged: $repo/out/native/libiridium_core_bionic_armv7.so ($target)"
 fi

@@ -307,6 +307,41 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
+  native-linux-armv7:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: armv7-unknown-linux-gnueabihf
+
+    - name: Install ARMv7 cross linker
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-linux-gnueabihf libc6-dev-armhf-cross
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: native/iridium-core
+
+    - name: Build Linux armv7 library
+      env:
+        CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+      run: |
+        cargo build --release --target armv7-unknown-linux-gnueabihf --manifest-path native/iridium-core/Cargo.toml
+        mkdir -p out/native
+        cp native/iridium-core/target/armv7-unknown-linux-gnueabihf/release/libiridium_core.so out/native/libiridium_core_armv7.so
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-linux-armv7
+        path: out/native/libiridium_core_armv7.so
+        if-no-files-found: error
+        retention-days: 7
+
   native-linux-bionic-aarch64:
     runs-on: ubuntu-latest
     steps:
@@ -343,6 +378,84 @@ jobs:
       with:
         name: native-linux-bionic-aarch64
         path: out/native/libiridium_core_bionic_arm64.so
+        if-no-files-found: error
+        retention-days: 7
+
+  native-linux-bionic-amd64:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: x86_64-linux-android
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: native/iridium-core
+
+    - name: Build Linux bionic amd64 library
+      shell: bash
+      run: |
+        ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+        if [ -z "$ndk" ]; then
+          echo "ANDROID_NDK_HOME / ANDROID_NDK_LATEST_HOME not set" >&2
+          exit 1
+        fi
+        linker="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
+        env "CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$linker" \
+            "CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
+            cargo build --release --target x86_64-linux-android --manifest-path native/iridium-core/Cargo.toml
+        mkdir -p out/native
+        cp native/iridium-core/target/x86_64-linux-android/release/libiridium_core.so out/native/libiridium_core_bionic_amd64.so
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-linux-bionic-amd64
+        path: out/native/libiridium_core_bionic_amd64.so
+        if-no-files-found: error
+        retention-days: 7
+
+  native-linux-bionic-armv7:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: armv7-linux-androideabi
+
+    - name: Cache Rust build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: native/iridium-core
+
+    - name: Build Linux bionic armv7 library
+      shell: bash
+      run: |
+        ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+        if [ -z "$ndk" ]; then
+          echo "ANDROID_NDK_HOME / ANDROID_NDK_LATEST_HOME not set" >&2
+          exit 1
+        fi
+        linker="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang"
+        env "CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER=$linker" \
+            "CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
+            cargo build --release --target armv7-linux-androideabi --manifest-path native/iridium-core/Cargo.toml
+        mkdir -p out/native
+        cp native/iridium-core/target/armv7-linux-androideabi/release/libiridium_core.so out/native/libiridium_core_bionic_armv7.so
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-linux-bionic-armv7
+        path: out/native/libiridium_core_bionic_armv7.so
         if-no-files-found: error
         retention-days: 7
 
@@ -481,6 +594,44 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_linux-amd64.zip --clobber
 
+  publish-linux-armv7:
+    needs: [create-release, build-managed, native-linux-armv7]
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-linux-armv7.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { sparse-checkout: scripts }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24' }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-armv7, path: native }
+    - name: Package linux-armv7 zips (v2 & v3)
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/libiridium_core_armv7.so "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_linux-armv7.zip" .)
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-linux-armv7
+        path: Iridium_*_linux-armv7.zip
+        retention-days: 7
+    - name: Upload linux-armv7 assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_linux-armv7.zip --clobber
+
   publish-windows-amd64:
     needs: [create-release, build-managed, native-windows-amd64]
     if: |
@@ -595,6 +746,82 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_linux-bionic-aarch64.zip --clobber
 
+  publish-linux-bionic-amd64:
+    needs: [create-release, build-managed, native-linux-bionic-amd64]
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-linux-bionic-amd64.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { sparse-checkout: scripts }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24' }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-bionic-amd64, path: native }
+    - name: Package linux-bionic-amd64 zips (v2 & v3)
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/libiridium_core_bionic_amd64.so "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_linux-bionic-amd64.zip" .)
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-linux-bionic-amd64
+        path: Iridium_*_linux-bionic-amd64.zip
+        retention-days: 7
+    - name: Upload linux-bionic-amd64 assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_linux-bionic-amd64.zip --clobber
+
+  publish-linux-bionic-armv7:
+    needs: [create-release, build-managed, native-linux-bionic-armv7]
+    if: |
+      always() &&
+      needs.build-managed.result == 'success' &&
+      needs.native-linux-bionic-armv7.result == 'success' &&
+      (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with: { sparse-checkout: scripts }
+    - uses: actions/setup-node@v4
+      with: { node-version: '24' }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v2, path: stage/v2 }
+    - uses: actions/download-artifact@v4
+      with: { name: managed-v3, path: stage/v3 }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-bionic-armv7, path: native }
+    - name: Package linux-bionic-armv7 zips (v2 & v3)
+      shell: bash
+      run: |
+        for gv in v2 v3; do
+          cp native/libiridium_core_bionic_armv7.so "stage/${gv}/"
+          ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
+          (cd "stage/${gv}" && zip -r "../../Iridium_${ver}_linux-bionic-armv7.zip" .)
+        done
+    - uses: actions/upload-artifact@v4
+      with:
+        name: iridium-linux-bionic-armv7
+        path: Iridium_*_linux-bionic-armv7.zip
+        retention-days: 7
+    - name: Upload linux-bionic-armv7 assets to release
+      if: needs.create-release.result == 'success'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "${{ needs.create-release.outputs.tag_name }}" Iridium_*_linux-bionic-armv7.zip --clobber
+
   publish-macos-aarch64:
     needs: [create-release, build-managed, native-macos-aarch64]
     if: |
@@ -683,7 +910,10 @@ jobs:
       - native-linux-amd64
       - native-windows-amd64
       - native-linux-aarch64
+      - native-linux-armv7
       - native-linux-bionic-aarch64
+      - native-linux-bionic-amd64
+      - native-linux-bionic-armv7
       - native-macos-universal
     if: |
       always() &&
@@ -691,7 +921,10 @@ jobs:
       needs.native-linux-amd64.result == 'success' &&
       needs.native-windows-amd64.result == 'success' &&
       needs.native-linux-aarch64.result == 'success' &&
+      needs.native-linux-armv7.result == 'success' &&
       needs.native-linux-bionic-aarch64.result == 'success' &&
+      needs.native-linux-bionic-amd64.result == 'success' &&
+      needs.native-linux-bionic-armv7.result == 'success' &&
       needs.native-macos-universal.result == 'success' &&
       (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
     runs-on: ubuntu-latest
@@ -718,7 +951,13 @@ jobs:
     - uses: actions/download-artifact@v4
       with: { name: native-linux-aarch64, path: native }
     - uses: actions/download-artifact@v4
+      with: { name: native-linux-armv7, path: native }
+    - uses: actions/download-artifact@v4
       with: { name: native-linux-bionic-aarch64, path: native }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-bionic-amd64, path: native }
+    - uses: actions/download-artifact@v4
+      with: { name: native-linux-bionic-armv7, path: native }
     - uses: actions/download-artifact@v4
       with: { name: native-macos-universal, path: native }
 
