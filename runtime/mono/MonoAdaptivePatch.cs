@@ -22,7 +22,7 @@ namespace Iridium.Runtime
         protected virtual MethodInfo? Postfix => null;
         protected virtual MethodInfo? Transpiler => null;
 
-        internal PatchResult Apply(Harmony harmony, bool useTranspiler)
+        internal PatchResult Apply(Harmony harmony, bool useTranspiler, string patchId)
         {
             _target = GetTargetMethod();
             if (_target == null)
@@ -47,17 +47,19 @@ namespace Iridium.Runtime
                 if (Postfix != null) _appliedMethods.Add(Postfix);
             }
 
-            PatchExceptionGuard.Attach(harmony, _target);
+            PatchExceptionGuard.Attach(harmony, _target, patchId);
             return PatchResult.Applied(GetType().Name);
         }
 
-        internal PatchResult Remove(Harmony harmony)
+        internal PatchResult Remove(Harmony harmony, string patchId)
         {
             if (_target == null)
                 return PatchResult.Removed(GetType().Name);
 
             foreach (var method in _appliedMethods)
                 harmony.Unpatch(_target, method);
+
+            PatchExceptionGuard.Detach(harmony, _target, patchId);
 
             _appliedMethods.Clear();
             _target = null;

@@ -9,27 +9,24 @@ namespace Iridium.Patches
 {
 	/// <summary>
 	/// 极端情况优化补丁 - 针对大量并发事件（如14万事件，12万MoveTrack/MoveDecoration）
-	/// 通过分帧处理、批量创建、延迟启动等方式避免单帧过载
+	/// Groups large effects without carrying requests into a later game update.
 	/// </summary>
 	public static class ExtremeOptimizationPatches
 	{
 		#region Configuration
 
-		private const int MAX_TWEENS_PER_FRAME = 100; // 每帧最多创建的Tween数量
 		private const int BATCH_THRESHOLD = 50; // 触发批量处理的事件数量阈值
-		private const float FRAME_SPREAD = 0.016f; // 事件分散到多少帧内（约1帧）
 
 		#endregion
 
 		#region Tween Batch Processing
 
 		/// <summary>
-		/// Tween批处理队列 - 用于延迟创建Tween
+		/// Drains requests on the current call, including any that are queued reentrantly.
 		/// </summary>
 		private static class TweenBatchQueue
 		{
 			private static readonly Queue<TweenRequest> _pendingTweens = new Queue<TweenRequest>();
-			private static int _tweensCreatedThisFrame = 0;
 			private static bool _isProcessing = false;
 
 			public static void Enqueue(TweenRequest request)
@@ -45,27 +42,14 @@ namespace Iridium.Patches
 			{
 				if (_isProcessing) return;
 				_isProcessing = true;
-				ProcessBatch();
-			}
-
-			private static void ProcessBatch()
-			{
-				_tweensCreatedThisFrame = 0;
-
-				while (_pendingTweens.Count > 0 && _tweensCreatedThisFrame < MAX_TWEENS_PER_FRAME)
+				try
 				{
-					var request = _pendingTweens.Dequeue();
-					request.Execute();
-					_tweensCreatedThisFrame++;
+					while (_pendingTweens.Count > 0)
+						_pendingTweens.Dequeue().Execute();
 				}
-
-				if (_pendingTweens.Count > 0)
+				finally
 				{
-					// 还有未处理的Tween，下一帧继续
-					Main.Logger?.Log($"[ExtremeOpt] Deferred {_pendingTweens.Count} tweens to next frame");
-				}
-				else
-				{
+					_pendingTweens.Clear();
 					_isProcessing = false;
 				}
 			}
@@ -73,8 +57,6 @@ namespace Iridium.Patches
 			public static void Clear()
 			{
 				_pendingTweens.Clear();
-				_isProcessing = false;
-				_tweensCreatedThisFrame = 0;
 			}
 
 			public static int PendingCount => _pendingTweens.Count;
@@ -159,7 +141,7 @@ namespace Iridium.Patches
 		#region MoveTrack Extreme Optimization
 
 		/// <summary>
-		/// 极端优化版的MoveFloor - 检测到大量事件时分帧处理
+		/// 极端优化版的MoveFloor - 检测到大量事件时批量处理
 		/// </summary>
 		[HarmonyPatch(typeof(ffxMoveFloorPlus), nameof(ffxMoveFloorPlus.StartEffect))]
 		public static class ExtremeMoveFloorPatch
@@ -170,7 +152,8 @@ namespace Iridium.Patches
 					!Main.Settings.optimizer.optimizeMoveTrack)
 					return true;
 
-				try
+                bool dispatched = false;
+                try
 				{
 					__instance.AdjustDurationForHardbake();
 
@@ -198,7 +181,8 @@ namespace Iridium.Patches
 
 					if (isExtremeCase)
 					{
-						// 极端情况：分帧处理
+						// 同次调用内处理，避免重试后残留请求
+                        dispatched = true;
 						ProcessExtremeMoveFloor(__instance, floors, startIdx, endIdx, step, count,
 							posOffset, rotZ, scaleTarget);
 						return false;
@@ -212,7 +196,9 @@ namespace Iridium.Patches
 				catch (Exception e)
 				{
 					Main.Logger?.Error($"[ExtremeOpt] MoveFloor failed: {e}");
-					return true;
+                    // Once any custom tween may have been created, do not run the
+                    // original effect as well.
+                    return !dispatched;
 				}
 			}
 
@@ -220,18 +206,12 @@ namespace Iridium.Patches
 				int startIdx, int endIdx, int step, int count,
 				Vector3 posOffset, float rotZ, Vector3 scaleTarget)
 			{
-				// 计算每帧处理多少个floor
-				int totalFloors = (endIdx - startIdx) / step + 1;
-				int floorsPerFrame = Mathf.Min(MAX_TWEENS_PER_FRAME, totalFloors / 10); // 分散到10帧左右
-
 				int processed = 0;
-				float startDelay = 0f;
 
 				for (int i = startIdx; i <= endIdx && i < count; i += step)
 				{
 					scrFloor target = floors[i];
 					Transform targetTransform = target.transform;
-					var moveTweens = target.moveTweens;
 
 					Vector3 targetPos = target.startPos + posOffset;
 					float finalRotZ = (target.startRot + new Vector3(0, 0, rotZ)).z;
@@ -251,14 +231,9 @@ namespace Iridium.Patches
 						instance.scaleUsed
 					);
 
-					// 分帧处理：延迟启动Tween
 					TweenBatchQueue.Enqueue(request);
 
 					processed++;
-					if (processed % floorsPerFrame == 0)
-					{
-						startDelay += FRAME_SPREAD;
-					}
 				}
 
 				Main.Logger?.Log($"[ExtremeOpt] Processed {processed} MoveFloor events in batches");
@@ -270,7 +245,7 @@ namespace Iridium.Patches
 		#region MoveDecoration Extreme Optimization
 
 		/// <summary>
-		/// 极端优化版的MoveDecoration - 检测到大量事件时分帧处理
+		/// 极端优化版的MoveDecoration - 检测到大量事件时批量处理
 		/// </summary>
 		[HarmonyPatch(typeof(ffxMoveDecorationsPlus), nameof(ffxMoveDecorationsPlus.StartEffect))]
 		public static class ExtremeMoveDecorPatch
@@ -281,7 +256,8 @@ namespace Iridium.Patches
 					!Main.Settings.optimizer.optimizeMoveDecorations)
 					return true;
 
-				try
+                bool dispatched = false;
+                try
 				{
 					__instance.AdjustDurationForHardbake();
 
@@ -305,7 +281,8 @@ namespace Iridium.Patches
 
 					if (isExtremeCase)
 					{
-						// 极端情况：分帧处理
+						// 同次调用内处理，避免重试后残留请求
+                        dispatched = true;
 						ProcessExtremeMoveDecor(__instance);
 						return false;
 					}
@@ -318,7 +295,7 @@ namespace Iridium.Patches
 				catch (Exception e)
 				{
 					Main.Logger?.Error($"[ExtremeOpt] MoveDecor failed: {e}");
-					return true;
+                    return !dispatched;
 				}
 			}
 
@@ -347,9 +324,6 @@ namespace Iridium.Patches
 							}
 						}
 			
-						int totalDecors = allDecors.Count;
-						int decorsPerFrame = Mathf.Min(MAX_TWEENS_PER_FRAME, totalDecors / 10);
-			
 						int processed = 0;
 			
 						foreach (var decor in allDecors)
@@ -357,15 +331,9 @@ namespace Iridium.Patches
 							if (decor == null || decor.transform == null) continue;
 			
 							DecorationResetPatch.MarkTouched(decor);
-							// 分帧创建Tween
 							EnqueueMoveDecorTween(decor.transform, targetPos, duration, ease);
 			
 							processed++;
-							if (processed % decorsPerFrame == 0)
-							{
-								// 让下一帧继续处理
-								System.Threading.Tasks.Task.Delay(1).Wait();
-							}
 						}
 			
 						Main.Logger?.Log($"[ExtremeOpt] Processed {processed} MoveDecor events in batches");

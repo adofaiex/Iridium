@@ -12,9 +12,16 @@ namespace Iridium.Patches
         internal class TweenListHolder
         {
             public List<Tween>? List;
+            public int Generation;
         }
 
         private static readonly ConditionalWeakTable<ffxPlusBase, TweenListHolder> _cachedTweens = new();
+        private static int _generation;
+
+        private static void InvalidateAllCaches()
+        {
+            unchecked { _generation++; }
+        }
 
         private static void InvalidateCache(ffxPlusBase instance)
         {
@@ -26,8 +33,12 @@ namespace Iridium.Patches
         {
             if (_cachedTweens.TryGetValue(instance, out var holder) && holder.List != null)
             {
-                list = holder.List;
-                return true;
+                if (holder.Generation == _generation)
+                {
+                    list = holder.List;
+                    return true;
+                }
+                holder.List = null;
             }
             list = null;
             return false;
@@ -38,6 +49,15 @@ namespace Iridium.Patches
             if (tweens == null) return;
             var holder = _cachedTweens.GetValue(instance, _ => new TweenListHolder());
             holder.List = new List<Tween>(tweens);
+            holder.Generation = _generation;
+        }
+
+        // A checkpoint retry reuses event components but replaces their tween instances.
+        [HarmonyPatch(typeof(scnGame), nameof(scnGame.ResetScene))]
+        public static class ResetSceneCacheInvalidationPatch
+        {
+            [HarmonyPrefix]
+            public static void Prefix() => InvalidateAllCaches();
         }
 
         [HarmonyPatch(typeof(ffxMoveFloorPlus), "eventTweens", MethodType.Getter)]

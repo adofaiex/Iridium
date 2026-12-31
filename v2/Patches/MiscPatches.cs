@@ -231,19 +231,38 @@ namespace Iridium.Patches
 
         private static bool _isAutoplayModified = false;
         private static Vector3 _originalAutoplayPos;
+        private static Transform? _autoplayTextTransform;
 
         public static void RefreshAutoplayTextPosition()
         {
-            if (scrUIController.instance?.txtDebug == null) return;
+            var text = scrUIController.instance?.txtDebug;
+            if (text == null) return;
+            var transform = text.transform;
+
+            // A new UI controller owns a different text object and needs its own
+            // baseline position.
+            if (!ReferenceEquals(_autoplayTextTransform, transform))
+            {
+                _autoplayTextTransform = transform;
+                _isAutoplayModified = false;
+            }
+
+            if (!Main.Settings.ui.moveAutoplayText)
+            {
+                if (_isAutoplayModified)
+                    transform.localPosition = _originalAutoplayPos;
+                _isAutoplayModified = false;
+                return;
+            }
 
             // 仅在第一次修改前记录位置
             if (!_isAutoplayModified)
             {
-                _originalAutoplayPos = scrUIController.instance.txtDebug.transform.localPosition;
+                _originalAutoplayPos = transform.localPosition;
                 _isAutoplayModified = true;
             }
 
-            scrUIController.instance.txtDebug.transform.localPosition = new Vector3(Main.Settings.ui.autoplayTextX, Main.Settings.ui.autoplayTextY, 0f);
+            transform.localPosition = new Vector3(Main.Settings.ui.autoplayTextX, Main.Settings.ui.autoplayTextY, 0f);
         }
 
         [HarmonyPatch(typeof(scrConductor), "Update")]
@@ -409,6 +428,12 @@ namespace Iridium.Patches
                 while (true)
                 {
                     yield return new WaitForSeconds(5f);
+
+                    // Patch removal does not stop a coroutine already started from
+                    // Awake. Respect both controlling settings before any cleanup.
+                    if (Main.Settings?.memory.enableMemoryOptimization != true ||
+                        Main.Settings.memory.enableSmartGC != true)
+                        continue;
 
                     // 检查是否达到间隔
                     if (Time.realtimeSinceStartup - _lastCleanTime < Main.Settings.memory.gcInterval) continue;

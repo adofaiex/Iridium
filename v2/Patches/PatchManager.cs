@@ -116,10 +116,9 @@ namespace Iridium.Patches
                 new HashSet<Type> { typeof(LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch) });
             _definitions.Add(new PatchDef(typeof(LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch),
                 () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.frameSpreadDecorationLoading));
-            _definitions.Add(new PatchDef(typeof(LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch.ResetDecorations_Patch),
-                () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.frameSpreadDecorationLoading));
-            _definitions.Add(new PatchDef(typeof(LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch.Play_Patch),
-                () => Main.Settings.optimizer.enableOptimizer && Main.Settings.optimizer.frameSpreadDecorationLoading));
+            RegisterNestedPatches(typeof(LoadingOptimizationPatches.DecorationLoad),
+                () => Main.Settings.optimizer.enableOptimizer &&
+                    (Main.Settings.optimizer.frameSpreadDecorationLoading || Main.Settings.optimizer.enableFastChartLoading));
 
             // DOTween optimization uses no HarmonyPatch, only runtime config
 
@@ -134,6 +133,7 @@ namespace Iridium.Patches
             _definitions.Add(new PatchDef(typeof(EventTweenOptimizationPatches.FfxMoveDecorationsPlusEventTweensPatch), eventTweenCond));
             _definitions.Add(new PatchDef(typeof(EventTweenOptimizationPatches.FfxRecolorFloorPlusEventTweensPatch), eventTweenCond));
             _definitions.Add(new PatchDef(typeof(EventTweenOptimizationPatches.FfxPlusBaseKillCacheInvalidationPatch), eventTweenCond));
+            _definitions.Add(new PatchDef(typeof(EventTweenOptimizationPatches.ResetSceneCacheInvalidationPatch), eventTweenCond));
 
             var jsonOptCond = () => Main.Settings.optimizer.customLevelReadOptimization;
             _definitions.Add(new PatchDef(typeof(JsonPatches.PatchLevelDataCLSLoadLevel), jsonOptCond));
@@ -380,6 +380,7 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
             _definitions.Add(new PatchDef(typeof(CustomEventsPatches.StripFakeEventsOnInspectorInitPatch), customEventsCond));
 
             _definitions.Add(new PatchDef(typeof(HitSoundPatch), () => Main.Settings.hitSound.enableHitSoundPitch));
+            _definitions.Add(new PatchDef(typeof(HitSoundPatch.NewSourcePitchPatch), () => Main.Settings.hitSound.enableHitSoundPitch));
 
             _definitions.Add(new PatchDef(typeof(JudgeTextPatches.HitTextMeshInitPatch), () => Main.Settings.judgeText.enableJudgeTextCustomization));
             _definitions.Add(new PatchDef(typeof(JudgeTextPatches.HitTextMeshShowPatch), () => Main.Settings.judgeText.enableJudgeTextCustomization && Main.Settings.judgeText.showAsOffset));
@@ -447,6 +448,9 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
                 typeof(TrackOptimizationPatches),
                 typeof(SceneOptimizationPatches),
                 typeof(LoadingOptimizationPatches),
+                typeof(LoadingOptimizationPatches.DecorationLoad),
+                typeof(DecorationResetPatch),
+                typeof(CustomEasingPatches),
                 typeof(ExtremeOptimizationPatches),
                 typeof(EditorFloorOptimizationPatches),
                 typeof(EditorEventIndexPatch),
@@ -509,8 +513,6 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
                 Main.Logger?.Log(Localization.Get("PatchManagerStatusChanged", def.Name, trackedActive.ToString(), shouldBeActive.ToString()));
                 if (shouldBeActive) ApplyPatch(def.Type);
                 else RemovePatch(def.Type);
-
-                _activePatches[def.Type] = shouldBeActive;
             }
         }
 
@@ -533,13 +535,15 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
             {
                 Main.Logger?.Log(Localization.Get("PatchManagerAttemptApply", type.Name));
                 var processor = _harmony.CreateClassProcessor(type);
-                var originals = processor.Patch();
+                var replacements = processor.Patch();
 
-                if (originals != null && originals.Count > 0)
+                if (replacements != null && replacements.Count > 0)
                 {
                     var bindings = new List<(MethodBase Original, MethodInfo PatchMethod)>();
-                    foreach (var original in originals)
+                    foreach (var replacement in replacements)
                     {
+                        if (replacement == null) continue;
+                        var original = Harmony.GetOriginalMethod(replacement) ?? replacement;
                         var info = Harmony.GetPatchInfo(original);
                         if (info == null) continue;
 
@@ -566,13 +570,16 @@ _definitions.Add(new PatchDef(typeof(CustomEventsPatches.ScanRegisterPatch), cus
                     }
 
                     _patchedBindings[type] = bindings;
-                    _activePatches[type] = true;
                     Main.Logger?.Log(Localization.Get("PatchManagerSuccessApply", type.Name, bindings.Count.ToString()));
                 }
                 else
                 {
                     Main.Logger?.Log(Localization.Get("PatchManagerNoMethods", type.Name));
                 }
+
+                // A successful no-op (for example HarmonyPrepare returning false)
+                // is still an applied definition. Failed attempts must stay retryable.
+                _activePatches[type] = true;
             }
             catch (Exception e)
             {

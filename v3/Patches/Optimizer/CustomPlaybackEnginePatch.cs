@@ -35,6 +35,9 @@ namespace Iridium.Patches.Optimizer
 
 		private static readonly HashSet<ffxMoveFloorPlus> _compiledFloorEffects = new();
 		private static readonly HashSet<ffxMoveDecorationsPlus> _compiledDecoEffects = new();
+		private static TimelineSegment[] _handoffSegments = Array.Empty<TimelineSegment>();
+		private static bool _compilePending;
+		private static double _tickTimeLowerBound = double.NegativeInfinity;
 		private static readonly HashSet<string> _vanillaRequiredTags = new(StringComparer.Ordinal);
 		private static readonly HashSet<string> _virtualHandledTags = new(StringComparer.Ordinal);
 		private static readonly HashSet<string> _spriteVerifiedThisLoad = new(StringComparer.Ordinal);
@@ -79,7 +82,12 @@ namespace Iridium.Patches.Optimizer
 
 		// Follows the session latch only: a mid-chart toggle-off is deferred to the next chart load,
 		// so the live virtual decorations / compiled timeline keep running until then.
-		internal static bool IsEngineActiveNow => PlaybackSessionManager.IsSessionEngineActive;
+		internal static bool HasCompiledTimeline => _hasCompiled && PlaybackSessionManager.IsSessionEngineActive;
+
+		// isEditingLevel also covers a paused playtest. Only playMode distinguishes
+		// an actual editor return, where the inactive conductor still has its old time.
+		private static bool InEditMode => ADOBase.isLevelEditor
+			&& (ADOBase.editor == null || ADOBase.controller == null || !ADOBase.editor.playMode);
 
 		/// <summary>Once the session no longer holds the engine, let a patch refresh drop the held patches.</summary>
 		private static void ReleaseHeldPatchesIfDisabled()
@@ -607,6 +615,7 @@ namespace Iridium.Patches.Optimizer
 		{
 			byte flags = s.DirtyFlags;
 			if (flags == 0) return;
+			if (ADOBase.isLevelEditor) EditorPlayTransitionPatch.TrackPlaybackFloor(floor);
 			var tr = floor.transform;
 
 			if ((flags & FloorState.DirtyPos) != 0)
@@ -616,8 +625,7 @@ namespace Iridium.Patches.Optimizer
 			}
 			if ((flags & FloorState.DirtyRot) != 0)
 			{
-				var r = tr.eulerAngles;
-				tr.eulerAngles = new Vector3(r.x, r.y, s.RotZ);
+				floor.SetRotation(s.RotZ - floor.startRot.z);
 			}
 			if ((flags & FloorState.DirtyScale) != 0)
 			{
@@ -774,8 +782,22 @@ namespace Iridium.Patches.Optimizer
 			_floorVisibleScratch = tmp;
 		}
 
-		private static void CompileFromCurrentScene(scnGame? game)
+		private static bool IsScheduledMove(ffxPlusBase effect)
 		{
+			if (effect is not (ffxMoveFloorPlus or ffxMoveDecorationsPlus) || !effect.enabled
+				|| effect.runManually || effect.runOnHit) return false;
+			var conditions = effect.conditionalInfo;
+			if (conditions != null)
+				foreach (bool conditional in conditions)
+					if (conditional) return false;
+			return true;
+		}
+
+		private static void CompileFromCurrentScene()
+		{
+			RestoreAllFloorRenderers();
+			_lastTickFrame = -1;
+			_handoffSegments = Array.Empty<TimelineSegment>();
 			_compiledFloorEffects.Clear();
 			_compiledDecoEffects.Clear();
 			_virtualHandledTags.Clear();
@@ -887,6 +909,15 @@ namespace Iridium.Patches.Optimizer
 					{
 						var dec = allDecos[i];
 						if (dec == null) continue;
+						// Keep lookups for picked decorations, whose current setup and tags
+						// are compiled through the real decoration path below.
+						if (_virtualDecoStore.TryGetIndexByEvent(dec.sourceLevelEvent, out int virtualIndex))
+						{
+							_virtualDecoStore.MarkHydrated(virtualIndex);
+							_decoPool.RegisterExisting(PlaybackEntitySpace.VirtualDecoId(virtualIndex), dec, pin: true);
+							// The real decoration owns its current tags and setup values. Keep the
+							// virtual lookup for hydration callers, but compile only its real channel.
+						}
 						decoIndexMap[dec] = i;
 						Color c = Color.white;
 						int depth = 0;
@@ -912,7 +943,8 @@ namespace Iridium.Patches.Optimizer
 							ColorG = c.g,
 							ColorB = c.b,
 							ColorA = c.a,
-							Opacity = dec.GetAlpha(),
+							// GetAlpha also includes tint and parent floor alpha; SetOpacity applies both again.
+							Opacity = dec.opacity,
 							Depth = depth,
 							Visible = (byte)(visible && !dec.forceHide ? 1 : 0),
 							Hydrated = 1,
@@ -923,6 +955,9 @@ namespace Iridium.Patches.Optimizer
 					}
 				}
 
+				// Calculating future target values must not change the other axes
+				// read by SetPosition, SetScale and SetColor on the first live tick.
+				var compileDecos = decoSoA == null ? Array.Empty<DecoState>() : (DecoState[])decoSoA.States.Clone();
 				int vDecoCount = _virtualDecoStore.Count;
 				// Scratch copies for virtual decoration compile-time state tracking.
 				var vCurX = vDecoCount > 0 ? new float[vDecoCount] : Array.Empty<float>();
@@ -978,10 +1013,16 @@ namespace Iridium.Patches.Optimizer
 				}
 
 				var segs = new List<TimelineSegment>(Math.Min(16384, floorCount * 2 + decoCount + vDecoCount));
-				double pitch = scrConductor.instance != null && scrConductor.instance.song != null
-					? Math.Max(0.1, scrConductor.instance.song.pitch)
-					: 1.0;
+				// Vanilla effect durations are real seconds; timeline entry/start times
+				// and Tick use song seconds, whose clock advances at this pitch.
+				double pitch = GetSongClockRate();
+				bool fullVisuals = !ADOBase.isOfficialLevel && !Persistence.forceVisualSettings;
+				var quality = fullVisuals ? VisualQuality.High : ADOBase.controller.visualQuality;
+				var visuals = fullVisuals ? VisualEffects.Full : ADOBase.controller.visualEffects;
 
+				// Establish execution order before computing any channel's next start
+				// value. Virtual hosts are reused, so only retain their entry indices.
+				var schedule = new List<(double Time, int Seq, int Order, ffxPlusBase? Effect, int VirtualIndex)>();
 				for (int fi = 0; fi < floorCount; fi++)
 				{
 					var floor = floors[fi];
@@ -989,12 +1030,53 @@ namespace Iridium.Patches.Optimizer
 					var effects = floor.plusEffects;
 					if (effects == null || effects.Count == 0) continue;
 
-					double startTime = floor.entryTime;
 					for (int ei = 0; ei < effects.Count; ei++)
 					{
 						var fx = effects[ei];
-						if (fx == null || !fx.enabled) continue;
-
+						if (fx == null || !IsScheduledMove(fx) || !fx.IsAllowedByVisualSettings(quality, visuals)) continue;
+						double time = fx.startTime - fx.startEffectOffset;
+						if (double.IsNaN(time) || double.IsInfinity(time)) time = floor.entryTime;
+						schedule.Add((time, floor.seqID, schedule.Count, fx, -1));
+					}
+				}
+				var vTimeline = EditorPlayTransitionPatch._virtualTimeline;
+				if (ADOBase.isLevelEditor && Main.Settings.optimizer.optimizeEditorPlayTransition)
+				{
+					int vCount = Math.Min(EditorPlayTransitionPatch._virtualCount, vTimeline.Length);
+					for (int vi = 0; vi < vCount; vi++)
+					{
+						ref var entry = ref vTimeline[vi];
+						if (entry.Kind != EditorPlayTransitionPatch.KindMoveTrack && entry.Kind != EditorPlayTransitionPatch.KindMoveDeco)
+							continue;
+						entry.OwnedByCustomEngine = false;
+						if (entry.Event != null) schedule.Add((entry.StartTime, entry.SeqID, schedule.Count, null, vi));
+					}
+				}
+				// Match the editor's tie-break: real effects first at a shared time and floor.
+				schedule.Sort(static (a, b) =>
+				{
+					int cmp = a.Time.CompareTo(b.Time);
+					if (cmp == 0) cmp = a.Seq.CompareTo(b.Seq);
+					return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
+				});
+				foreach (var item in schedule)
+				{
+					double startTime = item.Time;
+					if (item.VirtualIndex >= 0)
+					{
+						ref var entry = ref vTimeline[item.VirtualIndex];
+						var host = EditorPlayTransitionPatch.PrepareVirtualHost(ref entry, floors, ignoreOwnership: true);
+						if (host == null || !host.IsAllowedByVisualSettings(quality, visuals)) continue;
+						if (host is ffxMoveFloorPlus vmt)
+							entry.OwnedByCustomEngine = CompileVirtualMoveFloor(vmt, startTime, false);
+						else if (host is ffxMoveDecorationsPlus vmd)
+						{
+							// A mixed image swap still needs the host for non-virtual targets.
+							entry.OwnedByCustomEngine = CompileVirtualMoveDeco(vmd, startTime, false, out bool hasRealTargets) && !hasRealTargets;
+						}
+					}
+					else if (item.Effect is { } fx)
+					{
 						if (fx is ffxMoveFloorPlus mt)
 						{
 							int s = mt.start;
@@ -1016,7 +1098,7 @@ namespace Iridium.Patches.Optimizer
 							}
 							if (hasUnsupported) continue;
 
-							float dur = (float)Math.Max(0.0, mt.duration);
+							float dur = (float)Math.Max(0.0, mt.duration * pitch);
 							double endTime = startTime + dur;
 							int easeId = (int)mt.ease;
 
@@ -1075,7 +1157,7 @@ namespace Iridium.Patches.Optimizer
 						}
 						else if (fx is ffxMoveDecorationsPlus md && decManager != null && !md.imageFilenameUsed && CanCompileDecoEffect(md))
 						{
-							float dur = (float)Math.Max(0.0, md.duration);
+							float dur = (float)Math.Max(0.0, md.duration * pitch);
 							double endTime = startTime + dur;
 							int easeId = (int)md.ease;
 							bool isRelative = md.movementType == DecPlacementType.LastPosition;
@@ -1099,7 +1181,7 @@ namespace Iridium.Patches.Optimizer
 										anyTarget = true;
 
 										uint eid = PlaybackEntitySpace.DecoId(dIdx);
-										ref var ds = ref decoSoA.States[dIdx];
+										ref var ds = ref compileDecos[dIdx];
 										float posBaseX = isRelative ? ds.PosX : dec.startPos.x;
 										float posBaseY = isRelative ? ds.PosY : dec.startPos.y;
 
@@ -1194,7 +1276,7 @@ namespace Iridium.Patches.Optimizer
 									for (int li = 0; li < vIndices.Count; li++)
 									{
 										int vIdx = vIndices[li];
-										if (seen != null && !seen.Add(vIdx))
+										if (_virtualDecoStore.States[vIdx].Hydrated != 0 || (seen != null && !seen.Add(vIdx)))
 											continue;
 										anyTarget = true;
 
@@ -1303,7 +1385,7 @@ namespace Iridium.Patches.Optimizer
 						if (tf != null && tf.freeroamArea != null)
 							return false;
 					}
-					float dur = (float)Math.Max(0.0, mt.duration);
+					float dur = (float)Math.Max(0.0, mt.duration * pitch);
 					double endTime = startTime + dur;
 					int easeId = (int)mt.ease;
 					Vector2 targetScale = !float.IsNaN(mt.targetScale)
@@ -1363,7 +1445,7 @@ namespace Iridium.Patches.Optimizer
 					hasRealTargets = false;
 					if (decManager == null || !CanCompileDecoEffect(md))
 						return false;
-					float dur = (float)Math.Max(0.0, md.duration);
+					float dur = (float)Math.Max(0.0, md.duration * pitch);
 					double endTime = startTime + dur;
 					int easeId = (int)md.ease;
 					bool isRelative = md.movementType == DecPlacementType.LastPosition;
@@ -1380,8 +1462,9 @@ namespace Iridium.Patches.Optimizer
 						{
 							if (targets != null)
 							{
-								foreach (var _ in targets)
+								foreach (var dec in targets)
 								{
+									if (dec == null || !decoIndexMap.ContainsKey(dec)) continue;
 									hasRealTargets = true;
 									break;
 								}
@@ -1395,7 +1478,7 @@ namespace Iridium.Patches.Optimizer
 									continue;
 								anyTarget = true;
 								uint eid = PlaybackEntitySpace.DecoId(dIdx);
-								ref var ds = ref decoSoA.States[dIdx];
+								ref var ds = ref compileDecos[dIdx];
 								float posBaseX = isRelative ? ds.PosX : dec.startPos.x;
 								float posBaseY = isRelative ? ds.PosY : dec.startPos.y;
 								if (md.positionUsed)
@@ -1504,7 +1587,7 @@ namespace Iridium.Patches.Optimizer
 							for (int li = 0; li < vIndices.Count; li++)
 							{
 								int vIdx = vIndices[li];
-								if (seen != null && !seen.Add(vIdx)) continue;
+								if (_virtualDecoStore.States[vIdx].Hydrated != 0 || (seen != null && !seen.Add(vIdx))) continue;
 								anyTarget = true;
 								anyVirtualTarget = true;
 								uint eid = PlaybackEntitySpace.VirtualDecoId(vIdx);
@@ -1605,41 +1688,6 @@ namespace Iridium.Patches.Optimizer
 					return anyTarget;
 				}
 
-				if (ADOBase.isLevelEditor && Main.Settings.optimizer.optimizeEditorPlayTransition)
-				{
-					var vTimeline = EditorPlayTransitionPatch._virtualTimeline;
-					int vCount = Math.Min(EditorPlayTransitionPatch._virtualCount, vTimeline.Length);
-					for (int vi = 0; vi < vCount; vi++)
-					{
-						ref var entry = ref vTimeline[vi];
-						if (entry.Kind != EditorPlayTransitionPatch.KindMoveTrack && entry.Kind != EditorPlayTransitionPatch.KindMoveDeco)
-							continue;
-						if (entry.Event == null)
-						{
-							entry.OwnedByCustomEngine = false;
-							continue;
-						}
-						entry.OwnedByCustomEngine = false;
-						var host = EditorPlayTransitionPatch.PrepareVirtualHost(ref entry, floors, ignoreOwnership: true);
-						if (entry.Kind == EditorPlayTransitionPatch.KindMoveTrack)
-						{
-							if (host is ffxMoveFloorPlus vmt && CompileVirtualMoveFloor(vmt, entry.StartTime, false))
-								entry.OwnedByCustomEngine = true;
-						}
-						else
-						{
-							if (host is ffxMoveDecorationsPlus vmd)
-							{
-								bool compiled = CompileVirtualMoveDeco(vmd, entry.StartTime, false, out bool hasRealTargets);
-								// If the event also targets real (component/tile/...) decorations, the
-								// editor virtual host must still run for those, while HydrateTagList
-								// skips the virtual-handled tags so virtual decos stay GameObject-free.
-								entry.OwnedByCustomEngine = compiled && !hasRealTargets;
-							}
-						}
-					}
-				}
-
 				_floors = floors;
 				_floorSoA = floorSoA;
 				_virtualFloors = virtualFloors;
@@ -1660,7 +1708,9 @@ namespace Iridium.Patches.Optimizer
 						else if (PlaybackEntitySpace.IsVanillaDecoration(se)) diagVanillaSegs++;
 						else if (PlaybackEntitySpace.IsFloor(se)) diagFloorSegs++;
 					}
-					var eng = PlaybackSessionManager.InstallTimeline(PlaybackSessionManager.ToArray(segs), managedEaseEval: ManagedEase);
+					_handoffSegments = PlaybackSessionManager.ToArray(segs);
+					TruncateSupersededSegments(_handoffSegments);
+					var eng = PlaybackSessionManager.InstallTimeline(_handoffSegments, managedEaseEval: ManagedEase);
 					_hasCompiled = true;
 					Main.Logger?.Log($"[PlaybackEngine] Compiled floors={floorCount} (pages={virtualFloors.PageCount}, culling={_floorCullingActive}), floorFx={_compiledFloorEffects.Count}, decoFx={_compiledDecoEffects.Count}, vanillaDecos={decoCount}, virtualDecos={vDecoCount}, segs={segs.Count} (floor={diagFloorSegs}, vanilla={diagVanillaSegs}, virtual={diagVirtualSegs}), cap={eng.OutEntityIds.Length}, backend={(eng.UsingNative ? "rust" : "managed")}");
 				}
@@ -1672,6 +1722,21 @@ namespace Iridium.Patches.Optimizer
 			finally
 			{
 				_inInternalCompile = false;
+			}
+		}
+
+		// Both timeline backends keep a segment active until EndTime. A short
+		// replacement must never uncover the older tween when it finishes.
+		private static void TruncateSupersededSegments(TimelineSegment[] segments)
+		{
+			var previous = new Dictionary<ulong, int>();
+			for (int i = 0; i < segments.Length; i++)
+			{
+				ref var next = ref segments[i];
+				ulong key = ((ulong)next.EntityId << 8) | next.Channel;
+				if (previous.TryGetValue(key, out int index) && segments[index].EndTime > next.StartTime)
+					segments[index].EndTime = next.StartTime; // Keep OrigDuration for the original easing curve.
+				previous[key] = i;
 			}
 		}
 
@@ -1710,6 +1775,7 @@ namespace Iridium.Patches.Optimizer
 						&& _decoPool.TryGet(eid, out var hDec)
 						&& hDec != null)
 					{
+						TrackChangedDecoration(hDec);
 						ref var vs = ref _virtualDecoStore.States[vIdx];
 						switch (ch)
 						{
@@ -1807,6 +1873,7 @@ namespace Iridium.Patches.Optimizer
 				if (!_decoPool.TryGet(PlaybackEntitySpace.DecoId(dIdx), out var dec) || dec == null)
 					continue;
 
+				TrackChangedDecoration(dec);
 				byte flags = s.DirtyFlags;
 				if ((flags & (DecoState.DirtyPos | DecoState.DirtyPivot)) != 0)
 					dec.SetPosition(new Vector2(s.PosX, s.PosY), new Vector2(s.PivotX, s.PivotY));
@@ -1824,6 +1891,12 @@ namespace Iridium.Patches.Optimizer
 					dec.SetVisible(s.Visible != 0 && !dec.forceHide);
 			}
 			decoSoA.ClearDirtyList();
+		}
+
+		private static void TrackChangedDecoration(scrDecoration dec)
+		{
+			if (ADOBase.isLevelEditor) EditorPlayTransitionPatch.TrackPlaybackDecoration(dec);
+			else if (Main.Settings.optimizer.optimizeDecorationReset) DecorationResetPatch.MarkTouched(dec);
 		}
 
 		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
@@ -1848,6 +1921,8 @@ namespace Iridium.Patches.Optimizer
 				// Reloading/opening a level (including opening a different chart in the editor)
 				// re-latches the setting instead of keeping a stale session latched from the old chart.
 				_preScanArmed = false;
+				_hasCompiled = false;
+				_handoffSegments = Array.Empty<TimelineSegment>();
 				_vanillaRequiredTags.Clear();
 				ClearVirtualState();
 				PlaybackSessionManager.BeginSession(IsDesiredEnabled);
@@ -1994,16 +2069,75 @@ namespace Iridium.Patches.Optimizer
 		}
 
 		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
-		[HarmonyPatch(typeof(scnGame), nameof(scnGame.Play))]
-		public static class CompileOnPlayPatch
+		[HarmonyPatch(typeof(scnGame), nameof(scnGame.PrepVfx),
+			new[] { typeof(List<scrFloor>), typeof(int), typeof(List<LevelEvent>), typeof(bool) })]
+		public static class CompileBeforeVfxPatch
 		{
-			[HarmonyPostfix]
-			public static void Postfix(scnGame __instance)
+			[HarmonyPrefix]
+			[HarmonyPriority(Priority.First)]
+			public static void Prefix()
 			{
 				if (!PlaybackSessionManager.Guard.IsSessionActive)
 					PlaybackSessionManager.BeginSession(IsDesiredEnabled);
-				if (PlaybackSessionManager.IsSessionEngineActive)
-					CompileFromCurrentScene(__instance);
+				_compilePending = PlaybackSessionManager.IsSessionEngineActive;
+				_tickTimeLowerBound = double.NegativeInfinity;
+			}
+
+			[HarmonyPostfix]
+			public static void Postfix() => CompilePendingTimeline();
+		}
+
+		private static void CompilePendingTimeline()
+		{
+			if (!_compilePending) return;
+			_compilePending = false;
+			if (PlaybackSessionManager.IsSessionEngineActive)
+				CompileFromCurrentScene();
+		}
+
+		// Vanilla prepares floor zero at t=0 even while a positive song offset leaves
+		// the conductor negative. Preserve that scrub until the clock catches up;
+		// an explicit later scrub supplies its own lower bound, including negative seeks.
+		private static double GetPlaybackTime(double songTime) => Math.Max(songTime, _tickTimeLowerBound);
+
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
+		[HarmonyPatch(typeof(scrVfxPlus), nameof(scrVfxPlus.ScrubToTime))]
+		public static class ScrubPlaybackPatch
+		{
+			[HarmonyPrefix]
+			[HarmonyPriority(Priority.First)]
+			public static void Prefix()
+			{
+				// Vanilla and the fast editor path have now set startPos and runManually.
+				// Compile before either path scrubs or starts the scheduled moves.
+				CompilePendingTimeline();
+			}
+
+			[HarmonyPostfix]
+			public static void Postfix(float t)
+			{
+				if (!HasCompiledTimeline || InEditMode || PlaybackSessionManager.ActiveEngine is not { } engine) return;
+				_tickTimeLowerBound = t;
+				int dirty = engine.Scrub(t);
+				if (dirty > 0) ApplyDeltas(engine, dirty);
+			}
+		}
+
+		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
+		[HarmonyPatch(typeof(ffxPlusBase), nameof(ffxPlusBase.ScrubToTime))]
+		public static class SkipCompiledScrubPatch
+		{
+			// Even when StartEffect is skipped, vanilla enumerates eventTweens,
+			// materializing virtual targets and seeking unrelated DOTween channels.
+			[HarmonyPrefix, HarmonyPriority(Priority.First)]
+			public static bool Prefix(ffxPlusBase __instance, float t)
+			{
+				if (!HasCompiledTimeline) return true;
+				bool compiled = __instance is ffxMoveFloorPlus floor && _compiledFloorEffects.Contains(floor)
+					|| __instance is ffxMoveDecorationsPlus deco && _compiledDecoEffects.Contains(deco);
+				if (!compiled) return true;
+				if (t >= __instance.startTime) __instance.triggered = true;
+				return false;
 			}
 		}
 
@@ -2011,12 +2145,11 @@ namespace Iridium.Patches.Optimizer
 		[HarmonyPatch(typeof(ffxMoveFloorPlus), nameof(ffxMoveFloorPlus.StartEffect))]
 		public static class SkipCompiledMoveFloorPatch
 		{
+			[HarmonyPriority(Priority.First)]
 			[HarmonyPrefix]
 			public static bool Prefix(ffxMoveFloorPlus __instance)
 			{
-				if (!_hasCompiled || !PlaybackSessionManager.IsSessionEngineActive)
-					return true;
-				return !_compiledFloorEffects.Contains(__instance);
+				return !HasCompiledTimeline || !_compiledFloorEffects.Contains(__instance);
 			}
 		}
 
@@ -2024,6 +2157,7 @@ namespace Iridium.Patches.Optimizer
 		[HarmonyPatch(typeof(ffxMoveDecorationsPlus), nameof(ffxMoveDecorationsPlus.StartEffect))]
 		public static class SkipCompiledMoveDecoPatch
 		{
+			[HarmonyPriority(Priority.First)]
 			[HarmonyPrefix]
 			public static bool Prefix(ffxMoveDecorationsPlus __instance)
 			{
@@ -2060,7 +2194,7 @@ namespace Iridium.Patches.Optimizer
 		/// </summary>
 		private static void TryTickSession()
 		{
-			if (!PlaybackSessionManager.IsSessionEngineActive)
+			if (!PlaybackSessionManager.IsSessionEngineActive || InEditMode)
 				return;
 			var controller = ADOBase.controller;
 			if (controller == null)
@@ -2074,14 +2208,14 @@ namespace Iridium.Patches.Optimizer
 				Main.Logger?.Log($"[PlaybackEngine] driver frame={Time.frameCount} paused={controller.paused} gameworld={controller.gameworld} editing={ADOBase.isEditingLevel} levelEditor={ADOBase.isLevelEditor} seq={controller.currentSeqID}");
 			}
 
-			if (_hasCompiled && !controller.paused)
+			if (_hasCompiled)
 			{
 				var engine = PlaybackSessionManager.ActiveEngine;
 				var conductor = scrConductor.instance;
-				if (engine != null && conductor != null)
+				if (engine != null && conductor != null && conductor.hasSongStarted && !controller.paused)
 				{
 					long profStart = Stopwatch.GetTimestamp();
-					int dirty = engine.Tick(conductor.songposition_minusi);
+					int dirty = engine.Tick(GetPlaybackTime(conductor.songposition_minusi));
 					if (dirty > 0)
 						ApplyDeltas(engine, dirty);
 					double profMs = (Stopwatch.GetTimestamp() - profStart) * 1000.0 / Stopwatch.Frequency;
@@ -2122,7 +2256,7 @@ namespace Iridium.Patches.Optimizer
 				if (_floorRendererVisible != null)
 					RestoreAllFloorRenderers();
 			}
-			else if (_hasCompiled && !controller.paused && (_floorCullingActive || _floorDeferredDirty != null))
+			else if (_hasCompiled && (_floorCullingActive || _floorDeferredDirty != null))
 			{
 				long cullStart = Stopwatch.GetTimestamp();
 				UpdateFloorCullingAndDeferredSync(controller.currentSeqID);
@@ -2158,13 +2292,14 @@ namespace Iridium.Patches.Optimizer
 					VirtualDecoRenderer.MarkStructuralDirty();
 				}
 
-				if (!_hasCompiled) return;
-				var engine = PlaybackSessionManager.ActiveEngine;
-				if (engine == null) return;
-				engine.Reset();
-				int dirty = engine.Scrub(0.0);
-				if (dirty > 0)
-					ApplyDeltas(engine, dirty);
+				// Never replay the previous run into the freshly reset scene. PrepVfx
+				// installs the next run, including checkpoint and fast editor restarts.
+				_hasCompiled = false;
+				_handoffSegments = Array.Empty<TimelineSegment>();
+				_floorDeferredDirty = null;
+				_compilePending = false;
+				_tickTimeLowerBound = double.NegativeInfinity;
+				PlaybackSessionManager.Reset();
 			}
 		}
 
@@ -2176,6 +2311,7 @@ namespace Iridium.Patches.Optimizer
 			public static void Prefix()
 			{
 				RestoreAllFloorRenderers();
+				_handoffSegments = Array.Empty<TimelineSegment>();
 				_compiledFloorEffects.Clear();
 				_compiledDecoEffects.Clear();
 				_vanillaRequiredTags.Clear();
@@ -2199,10 +2335,200 @@ namespace Iridium.Patches.Optimizer
 				_preScanArmed = false;
 				_lastTickFrame = -1;
 				_driverLogged = false;
+				_compilePending = false;
+				_tickTimeLowerBound = double.NegativeInfinity;
 				_floors = null;
 				PlaybackSessionManager.EndSession();
 				ReleaseHeldPatchesIfDisabled();
 			}
+		}
+
+		/// <summary>Restore virtualized objects before a loader-level disable removes our Harmony patches.</summary>
+		public static void PrepareForModDisable(bool transferActiveTweens = true)
+		{
+			bool live = _hasCompiled && !InEditMode;
+			double now = GetPlaybackTime(scrConductor.instance != null ? scrConductor.instance.songposition_minusi : 0.0);
+			if (live && PlaybackSessionManager.ActiveEngine is { } engine)
+			{
+				int dirty = engine.Scrub(now);
+				if (dirty > 0) ApplyDeltas(engine, dirty);
+			}
+			// Completed channels can still be deferred outside the gameplay window.
+			// Flush them before the session state is discarded on loader-level disable.
+			if (live && _floors != null && _floorSoA != null && _floorDeferredDirty != null)
+				for (int i = 0; i < _floors.Count && i < _floorSoA.Count; i++)
+					if (_floorDeferredDirty[i] && _floors[i] != null)
+						FlushSingleFloor(_floors[i], ref _floorSoA.States[i]);
+			var manager = scrDecorationManager.instance;
+			if (manager != null && _virtualDecoStore.Count > 0)
+			{
+				_isHydrating = true;
+				try
+				{
+					for (int i = 0; i < _virtualDecoStore.Count; i++)
+						if (_virtualDecoStore.States[i].Hydrated == 0)
+							HydrateVirtualDecoration(manager, i);
+					if (ADOBase.customLevel != null)
+						RestoreDecorationOrder(manager.allDecorations, ADOBase.customLevel.decorations);
+				}
+				finally
+				{
+					_isHydrating = false;
+				}
+			}
+			RestoreAllFloorRenderers();
+			if (live && transferActiveTweens) TransferActiveChannels(now);
+			SessionEndPatch.Prefix();
+		}
+
+		// CreateDecoration appends, including objects picked earlier in the editor.
+		// Preserve the list instance and any extra objects owned by other mods.
+		private static void RestoreDecorationOrder(List<scrDecoration> live, List<LevelEvent> chart)
+		{
+			var positions = new Dictionary<LevelEvent, int>(live.Count);
+			for (int i = 0; i < live.Count; i++)
+			{
+				var dec = live[i];
+				if (dec != null && dec.sourceLevelEvent != null && !positions.ContainsKey(dec.sourceLevelEvent))
+					positions.Add(dec.sourceLevelEvent, i);
+			}
+			var ordered = new scrDecoration[live.Count];
+			var used = new bool[live.Count];
+			int count = 0;
+			foreach (var ev in chart)
+			{
+				if (ev == null || !ev.active || !positions.TryGetValue(ev, out int i) || used[i]) continue;
+				used[i] = true;
+				ordered[count++] = live[i];
+			}
+			for (int i = 0; i < live.Count; i++)
+				if (!used[i]) ordered[count++] = live[i];
+			live.Clear();
+			live.AddRange(ordered);
+		}
+
+		private static void TransferActiveChannels(double now)
+		{
+			// Finished/instant events also supersede any earlier animation on their channel.
+			var latest = new Dictionary<ulong, TimelineSegment>();
+			foreach (var segment in _handoffSegments)
+			{
+				if (segment.StartTime > now) continue;
+				ulong key = ((ulong)segment.EntityId << 8) | segment.Channel;
+				if (!latest.TryGetValue(key, out var old) || segment.StartTime >= old.StartTime)
+					latest[key] = segment;
+			}
+
+			// The conductor clock advances by song.pitch per real second. Segment
+			// durations already use that clock; convert only the remaining interval.
+			float clockRate = GetSongClockRate();
+			var groups = new Dictionary<Dictionary<TweenType, Tween>, Dictionary<TweenType, Sequence>>();
+			foreach (var segment in latest.Values)
+			{
+				if (segment.EndTime <= now || segment.OrigDuration <= 0f) continue;
+				if (!TryGetHandoffChannel(segment.EntityId, segment.Channel, out var owner, out var kind, out var setter)) continue;
+				if (!groups.TryGetValue(owner, out var channels))
+					groups[owner] = channels = new Dictionary<TweenType, Sequence>();
+				if (!channels.TryGetValue(kind, out var sequence))
+				{
+					// Future vanilla events and checkpoint/reset code cancel these dictionaries.
+					if (owner.TryGetValue(kind, out var previous)) previous?.Kill(false);
+					channels[kind] = sequence = DOTween.Sequence();
+					owner[kind] = sequence;
+				}
+				float elapsed = (float)(now - segment.StartTime);
+				float endElapsed = (float)(segment.EndTime - segment.StartTime);
+				var captured = segment;
+				sequence.Join(DOTween.To(() => elapsed, value =>
+				{
+					elapsed = value;
+					float eased = ManagedEase(captured.EaseId, value, captured.OrigDuration);
+					setter(value >= endElapsed ? captured.EndVal
+						: captured.StartVal + (captured.EndVal - captured.StartVal) * eased);
+				}, endElapsed, (float)((segment.EndTime - now) / clockRate)).SetEase(Ease.Linear));
+			}
+			// A normal pause stays in PlayerControl and freezes scaled tweens via Time.timeScale.
+			// State pauses (Fail/WaitForStart) instead resume pausedTweens on PlayerControl entry.
+			if (ADOBase.controller != null && ADOBase.controller.paused
+				&& ADOBase.controller.state != States.PlayerControl)
+				foreach (var channels in groups.Values)
+					foreach (var sequence in channels.Values)
+					{
+						sequence.Pause();
+						if (scrVfxPlus.instance != null) scrVfxPlus.instance.pausedTweens.Add(sequence);
+					}
+		}
+
+		private static bool TryGetHandoffChannel(uint entity, byte channel,
+			out Dictionary<TweenType, Tween> owner, out TweenType kind, out Action<float> setter)
+		{
+			owner = null!;
+			setter = null!;
+			kind = channel switch
+			{
+				TimelineChannel.PosX => TweenType.PositionX,
+				TimelineChannel.PosY => TweenType.PositionY,
+				TimelineChannel.PivotX => TweenType.PivotX,
+				TimelineChannel.PivotY => TweenType.PivotY,
+				TimelineChannel.RotZ => TweenType.Rotation,
+				TimelineChannel.ScaleX => TweenType.ScaleX,
+				TimelineChannel.ScaleY => TweenType.ScaleY,
+				TimelineChannel.Opacity => TweenType.Opacity,
+				TimelineChannel.ColorR or TimelineChannel.ColorG or TimelineChannel.ColorB or TimelineChannel.ColorA => TweenType.Color,
+				_ => (TweenType)(-1)
+			};
+			if ((int)kind < 0) return false;
+			if (PlaybackEntitySpace.IsFloor(entity))
+			{
+				int index = (int)entity;
+				if (_floors == null || index < 0 || index >= _floors.Count || _floors[index] == null) return false;
+				var floor = _floors[index];
+				owner = floor.moveTweens;
+				setter = value =>
+				{
+					if (floor == null) return;
+					var tr = floor.transform;
+					switch (channel)
+					{
+						case TimelineChannel.PosX: var p = tr.position; p.x = value; tr.position = p; break;
+						case TimelineChannel.PosY: var q = tr.position; q.y = value; tr.position = q; break;
+						case TimelineChannel.RotZ: floor.SetRotation(value - floor.startRot.z); break;
+						case TimelineChannel.ScaleX: var s = tr.localScale; s.x = value; tr.localScale = s; break;
+						case TimelineChannel.ScaleY: var t = tr.localScale; t.y = value; tr.localScale = t; break;
+						case TimelineChannel.Opacity: floor.SetOpacity(value); break;
+					}
+				};
+				return true;
+			}
+			if (!_decoPool.TryGet(entity, out var deco) || deco == null) return false;
+			owner = deco.eventTweens;
+			setter = value =>
+			{
+				if (deco == null) return;
+				switch (channel)
+				{
+					case TimelineChannel.PosX: deco.SetPositionX(value, deco.pivotOffsetVec); break;
+					case TimelineChannel.PosY: deco.SetPositionY(value, deco.pivotOffsetVec); break;
+					case TimelineChannel.PivotX: var p = deco.pivotOffsetVec; p.x = value; deco.SetPosition(deco.pivotPosVec, p); break;
+					case TimelineChannel.PivotY: var q = deco.pivotOffsetVec; q.y = value; deco.SetPosition(deco.pivotPosVec, q); break;
+					case TimelineChannel.RotZ: deco.SetRotation(value); break;
+					case TimelineChannel.ScaleX: deco.SetScale(new Vector2(value, deco.scaleVec.y)); break;
+					case TimelineChannel.ScaleY: deco.SetScale(new Vector2(deco.scaleVec.x, value)); break;
+					case TimelineChannel.Opacity: deco.SetOpacity(value); break;
+					case TimelineChannel.ColorR: var r = deco.color; r.r = value; deco.SetColor(r); break;
+					case TimelineChannel.ColorG: var g = deco.color; g.g = value; deco.SetColor(g); break;
+					case TimelineChannel.ColorB: var b = deco.color; b.b = value; deco.SetColor(b); break;
+					case TimelineChannel.ColorA: var a = deco.color; a.a = value; deco.SetColor(a); break;
+				}
+			};
+			return true;
+		}
+
+		private static float GetSongClockRate()
+		{
+			var conductor = scrConductor.instance;
+			float pitch = conductor != null && conductor.song != null ? conductor.song.pitch : 1f;
+			return pitch > 0f && !float.IsInfinity(pitch) ? pitch : 1f;
 		}
 
 		// ── Editor compatibility for virtual decorations ──

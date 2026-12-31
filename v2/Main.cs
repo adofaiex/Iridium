@@ -223,7 +223,10 @@ namespace Iridium
                 Logger?.Log(Localization.Get("ModDisabled"));
 
                 Modules.AsyncInputOptimize.Main.Disable();
+                Iridium.Core.CustomEasingEngine.ClearAll();
                 Iridium.Patches.AsyncPatchManager.Stop();
+                Iridium.Patches.LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch.OnSettingDisabled();
+                Iridium.Patches.Optimizer.FastChartLoadingPatch.OnSettingDisabled();
                 Iridium.Patches.PatchManager.UnpatchAll();
             }
         }

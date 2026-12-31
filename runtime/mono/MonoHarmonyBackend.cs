@@ -13,6 +13,7 @@ namespace Iridium.Runtime
     {
         private readonly Dictionary<string, List<(MethodBase Original, MethodInfo PatchMethod)>> _patchedBindings = new();
         private readonly Dictionary<string, MonoAdaptivePatch> _adaptivePatches = new();
+        private readonly Dictionary<string, List<MethodBase>> _guardedTargets = new();
 
         public RuntimeKind Runtime => RuntimeKind.Mono;
         public bool IsReady => Harmony != null;
@@ -40,7 +41,7 @@ namespace Iridium.Runtime
                 {
                     try
                     {
-                        var result = adaptive.Apply(Harmony, _useTranspiler);
+                        var result = adaptive.Apply(Harmony, _useTranspiler, patchId);
                         if (result.Succeeded)
                             _adaptivePatches[patchId] = adaptive;
                         return result;
@@ -54,24 +55,25 @@ namespace Iridium.Runtime
                 return PatchResult.Failed($"Mono patch '{patchId}' did not provide a supported definition.");
             }
 
+            var guardedTargets = new List<MethodBase>();
             try
             {
-                var originals = Harmony.CreateClassProcessor(type).Patch();
-                if (originals == null || originals.Count == 0)
+                var replacements = Harmony.CreateClassProcessor(type).Patch();
+                if (replacements == null || replacements.Count == 0)
                     return PatchResult.NotFound(type.Name);
 
-                // Safety net: a compiled-against-old-API patch may throw at
-                // runtime (e.g. MissingMethodException after a game update).
-                // The finalizer keeps such exceptions from breaking the game.
-                foreach (var patchedOriginal in originals)
-                    PatchExceptionGuard.Attach(Harmony, patchedOriginal);
-
+                // Patch() returns generated wrappers. Harmony keys both patch metadata
+                // and finalizers by the original method, even when a wrapper is rebuilt.
                 var bindings = new List<(MethodBase Original, MethodInfo PatchMethod)>();
-                foreach (var original in originals)
+                foreach (var replacement in replacements)
                 {
+                    if (replacement == null) continue;
+                    var original = HarmonyLib.Harmony.GetOriginalMethod(replacement) ?? replacement;
                     var info = HarmonyLib.Harmony.GetPatchInfo(original);
                     if (info == null) continue;
 
+                    PatchExceptionGuard.Attach(Harmony, original, patchId);
+                    guardedTargets.Add(original);
                     foreach (var patch in info.Prefixes)
                         AddBinding(bindings, original, patch.owner, patch.PatchMethod, type);
                     foreach (var patch in info.Postfixes)
@@ -82,11 +84,10 @@ namespace Iridium.Runtime
                         AddBinding(bindings, original, patch.owner, patch.PatchMethod, type);
                 }
 
-                // Harmony may return patch methods whose declaring type is a
-                // generated wrapper, so binding discovery is not a reliable
-                // indication that the patch was applied. The original method
-                // list is the authoritative result from CreateClassProcessor.
+                if (guardedTargets.Count == 0)
+                    return PatchResult.NotFound(type.Name);
                 _patchedBindings[patchId] = bindings;
+                _guardedTargets[patchId] = guardedTargets;
                 return PatchResult.Applied(type.Name);
             }
             catch (Exception error)
@@ -96,6 +97,8 @@ namespace Iridium.Runtime
                 {
                     System.Diagnostics.Debug.WriteLine($"[PatchBackend] Cleanup failed for {type.Name}: {cleanupError}");
                 }
+                foreach (var original in guardedTargets)
+                    PatchExceptionGuard.Detach(Harmony, original, patchId);
 
                 return PatchResult.Failed(error.Message);
             }
@@ -112,7 +115,7 @@ namespace Iridium.Runtime
                 {
                     try
                     {
-                        var result = adaptive.Remove(Harmony);
+                        var result = adaptive.Remove(Harmony, patchId);
                         _adaptivePatches.Remove(patchId);
                         return result;
                     }
@@ -139,6 +142,13 @@ namespace Iridium.Runtime
                     _patchedBindings.Remove(patchId);
                 }
 
+                if (_guardedTargets.TryGetValue(patchId, out var guardedTargets))
+                {
+                    foreach (var original in guardedTargets)
+                        PatchExceptionGuard.Detach(Harmony, original, patchId);
+                    _guardedTargets.Remove(patchId);
+                }
+
                 return PatchResult.Removed(type.Name);
             }
             catch (Exception error)
@@ -151,13 +161,14 @@ namespace Iridium.Runtime
         {
             if (Harmony != null)
             {
-                foreach (var adaptive in _adaptivePatches.Values)
-                    adaptive.Remove(Harmony);
+                foreach (var entry in _adaptivePatches)
+                    entry.Value.Remove(Harmony, entry.Key);
             }
             _adaptivePatches.Clear();
             Harmony?.UnpatchAll(Harmony.Id);
             PatchExceptionGuard.Reset();
             _patchedBindings.Clear();
+            _guardedTargets.Clear();
         }
 
         private void AddBinding(

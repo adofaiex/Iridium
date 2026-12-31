@@ -88,14 +88,16 @@ namespace Iridium.Patches
                 _initialized = true;
             }
 
-            [HarmonyPrefix]
-            public static bool Prefix(scnGame __instance)
+            // This patch only updates screen-sized flash objects; never suppress the
+            // game's full Update method.
+            [HarmonyPostfix]
+            public static void Postfix(scnGame __instance)
             {
-                if (!Main.Settings.optimizer.optimizeScnGameUpdate) return true;
+                if (!Main.Settings.optimizer.optimizeScnGameUpdate) return;
 
                 if (!_initialized) Initialize();
                 if (_startFrameAccessor == null || _cameraAccessor == null || _flashAccessor == null)
-                    return true;
+                    return;
 
                 int startFrame = _startFrameAccessor(__instance);
 
@@ -103,19 +105,19 @@ namespace Iridium.Patches
                 if ((GCS.customLevelPaths != null || ADOBase.isInternalLevel) &&
                     !ADOBase.isLevelEditor &&
                     Time.frameCount - startFrame == 3)
-                    return true;
+                    return;
 
                 Camera cam = _cameraAccessor(__instance);
-                if (cam == null) return true;
+                if (cam == null) return;
 
                 float orthoSize = cam.orthographicSize;
                 float aspect = cam.aspect;
 
-                // 相机参数没变化，跳过更新
+                // 相机参数没变化时不重复缩放；原版 Update 已经正常执行。
                 if (Mathf.Approximately(orthoSize, _lastOrthoSize) &&
                     Mathf.Approximately(aspect, _lastAspect))
                 {
-                    return false;
+                    return;
                 }
 
                 _lastOrthoSize = orthoSize;
@@ -138,7 +140,6 @@ namespace Iridium.Patches
                     flash.transform.ScaleXY(_cachedScreenSize.x, _cachedScreenSize.y);
                 }
 
-                return false;
             }
         }
 
@@ -206,6 +207,8 @@ namespace Iridium.Patches
         {
             private static int _lastFrameUpdated = -1;
             private static GameObject[] _cachedResult = Array.Empty<GameObject>();
+            private static AccessTools.FieldRef<scnEditor, LayerMask>? _foregroundMaskRef;
+            private static AccessTools.FieldRef<scnEditor, LayerMask>? _floorLayerMaskRef;
 
             [HarmonyPrefix]
             public static bool Prefix(scnEditor __instance, ref GameObject[] __result)
@@ -221,13 +224,13 @@ namespace Iridium.Patches
                         return false;
                     }
 
-                    _lastFrameUpdated = Time.frameCount;
-
                     _reusableColliderList.Clear();
                     _reusableGameObjectList.Clear();
+                    _foregroundMaskRef ??= AccessTools.FieldRefAccess<scnEditor, LayerMask>("foregroundMask");
+                    _floorLayerMaskRef ??= AccessTools.FieldRefAccess<scnEditor, LayerMask>("floorLayerMask");
 
                     Vector2 mousePos = __instance.camera.ScreenToWorldPoint(Input.mousePosition);
-                    float magnitude = __instance.camera.orthographicSize * 2f;
+                    float magnitude = scrFloor.LongDimensions.magnitude;
 
                     var floors = __instance.floors;
                     if (floors == null)
@@ -261,21 +264,40 @@ namespace Iridium.Patches
                                 _reusableColliderList.Add(floorMesh.polygonCollider);
                             }
                         }
+
+                        if (floor.TryGetComponent<FloorSpriteRenderer>(out _))
+                        {
+                            var temporary = floor.GenerateCollider();
+                            temporary.name = "Parent";
+                            var collider = temporary.GetComponent<Collider2D>();
+                            if (collider != null) _reusableColliderList.Add(collider);
+                            _reusableGameObjectList.Add(temporary);
+                        }
                     }
 
-                    var hits = Physics2D.OverlapPointAll(mousePos);
-                    var resultList = new List<GameObject>();
-
-                    foreach (var hit in hits)
+                    var foregroundHits = Physics2D.RaycastAll(mousePos, Vector2.zero, 0f, _foregroundMaskRef(__instance).value);
+                    var floorHits = Physics2D.RaycastAll(mousePos, Vector2.zero, 0f, _floorLayerMaskRef(__instance).value);
+                    var resultList = new List<GameObject>(foregroundHits.Length + floorHits.Length);
+                    AddHits(foregroundHits, resultList);
+                    AddHits(floorHits, resultList);
+                    resultList.Sort((x, y) =>
                     {
-                        if (hit != null && hit.gameObject != null)
-                            resultList.Add(hit.gameObject);
-                    }
+                        var rendererX = x.GetComponentInParent<Renderer>();
+                        var rendererY = y.GetComponentInParent<Renderer>();
+                        var canvasX = x.GetComponentInParent<Canvas>();
+                        var canvasY = y.GetComponentInParent<Canvas>();
+                        int orderX = rendererX != null ? rendererX.sortingOrder :
+                            (canvasX != null ? canvasX.sortingOrder : x.layer);
+                        int orderY = rendererY != null ? rendererY.sortingOrder :
+                            (canvasY != null ? canvasY.sortingOrder : y.layer);
+                        return orderY.CompareTo(orderX);
+                    });
 
                     // Match original: null on no hit, so empty clicks still reach
                     // DeselectFloors() + DeselectAllDecorations()
                     __result = resultList.Count > 0 ? resultList.ToArray() : null!;
                     _cachedResult = __result;
+                    _lastFrameUpdated = Time.frameCount;
 
                     return false;
                 }
@@ -283,6 +305,26 @@ namespace Iridium.Patches
                 {
                     Main.Logger?.Error($"[SceneOptimization] ObjectsAtMouse failed: {e}");
                     return true;
+                }
+                finally
+                {
+                    foreach (var collider in _reusableColliderList)
+                        if (collider != null) collider.enabled = false;
+                    foreach (var temporary in _reusableGameObjectList)
+                        if (temporary != null) UnityEngine.Object.DestroyImmediate(temporary);
+                }
+            }
+
+            private static void AddHits(RaycastHit2D[] hits, List<GameObject> results)
+            {
+                foreach (var hit in hits)
+                {
+                    var collider = hit.collider;
+                    if (collider == null) continue;
+                    var obj = collider.name == "Parent" && collider.transform.parent != null
+                        ? collider.transform.parent.gameObject
+                        : collider.gameObject;
+                    results.Add(obj);
                 }
             }
         }

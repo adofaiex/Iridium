@@ -35,7 +35,10 @@ namespace Iridium.Patches
                 return Physics2D.OverlapCircleAll(pos, radius);
             }
             if (count == 0) return _emptyColliders;
-            if (count > _overlapBuffer.Length)
+            // NonAlloc APIs cap the reported count at the supplied buffer size, so
+            // equality means the result may be truncated. Preserve vanilla hit
+            // ordering and completeness instead of silently dropping colliders.
+            if (count >= _overlapBuffer.Length)
                 return Physics2D.OverlapCircleAll(pos, radius);
             var result = new Collider2D[count];
             Array.Copy(_overlapBuffer, result, count);

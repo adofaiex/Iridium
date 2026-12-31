@@ -152,6 +152,8 @@ namespace Iridium
                     }
                     else
                     {
+                        LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch.OnSettingDisabled();
+                        Iridium.Patches.Optimizer.FastChartLoadingPatch.OnSettingDisabled();
                         QualitySettings.shadows = ShadowQuality.All;
                         OptimizerPatches.TileUpdateOptimizationPatch.RestorePrefabs();
                         Iridium.Patches.Optimizer.EngineLoopTrimPatch.Restore();
@@ -264,6 +266,7 @@ namespace Iridium
                 IridiumPreset.SwitchOption(sizes, optimizer.enableCustomEasingEngine, v =>
                 {
                     optimizer.enableCustomEasingEngine = v;
+                    if (!v) Iridium.Core.CustomEasingEngine.KillAll();
                     ApplyCustomEasingMutualExclusion(optimizer);
                     AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 }, "EnableCustomEasingEngine")
@@ -479,6 +482,7 @@ namespace Iridium
                 IridiumPreset.SwitchOption(sizes, optimizer.frameSpreadDecorationLoading, v =>
                 {
                     optimizer.frameSpreadDecorationLoading = v;
+                    if (!v) LoadingOptimizationPatches.FrameSpreadDecorationLoadingPatch.OnSettingDisabled();
                     AsyncPatchManager.UpdateOptimizerPatchesAsync();
                 }, "FrameSpreadDecorationLoading")
             };
@@ -1173,6 +1177,7 @@ namespace Iridium
                 {
                     hitSound.enableHitSoundPitch = v;
                     AsyncPatchManager.UpdatePatchByTypeAsync(typeof(HitSoundPatch));
+                    AsyncPatchManager.UpdatePatchByTypeAsync(typeof(HitSoundPatch.NewSourcePitchPatch));
                 }, "EnableHitSoundPitch")
             };
             elements.Add(VBox(ContainerStyle.Background, null, WithWidthMax(hitSoundContent.ToArray())));

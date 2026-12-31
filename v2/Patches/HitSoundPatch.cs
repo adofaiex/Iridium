@@ -21,13 +21,10 @@ namespace Iridium.Patches
 
         public static void UpdateHitSoundPitch()
         {
-            float targetPitch = ADOBase.conductor?.song?.pitch ?? 1f;
-            float playbackSpeed = ADOBase.editor?.playbackSpeed ?? 1f;
-            float finalPitch = targetPitch * playbackSpeed;
+            float finalPitch = GetFinalPitch();
 
             // 只在 pitch 变化时更新
             if (Mathf.Approximately(finalPitch, _lastPitch)) return;
-            _lastPitch = finalPitch;
 
             // 缓存 container 引用
             if (_audioSourceContainer == null)
@@ -59,6 +56,27 @@ namespace Iridium.Patches
                 {
                     audioSource.pitch = finalPitch;
                 }
+            }
+            _lastPitch = finalPitch;
+        }
+
+        private static float GetFinalPitch()
+        {
+            // The game already includes editor playback speed / speed trials in song.pitch.
+            return ADOBase.conductor?.song?.pitch ?? 1f;
+        }
+
+        // AudioManager._Play resets every pooled source to pitch 1 immediately before
+        // scheduling playback. Apply the current chart speed to each new/reused source
+        // so it does not wait for another global pitch change.
+        [HarmonyPatch(typeof(AudioManager), "_Play")]
+        public static class NewSourcePitchPatch
+        {
+            [HarmonyPostfix]
+            public static void Postfix(AudioSource __result)
+            {
+                if (__result != null)
+                    __result.pitch = GetFinalPitch();
             }
         }
     }

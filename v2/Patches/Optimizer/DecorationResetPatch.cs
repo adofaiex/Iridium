@@ -56,6 +56,9 @@ namespace Iridium.Patches
 					{
 						if (touched)
 							Touched.Remove(dec);
+						// The manager's index was cleared. Setup mustn't remove previous
+						// tags from it after adding the synthetic "NO TAG" entry.
+						dec.tags = Array.Empty<string>();
 						dec.Setup(dec.sourceLevelEvent, out _);
 						dec.hitOnce = false;
 						continue;
@@ -68,7 +71,7 @@ namespace Iridium.Patches
 						// tags 为 string[]；空数组按 Setup 语义归入 NO TAG
 						string[] tags = dec.tags;
 						if (tags == null || tags.Length == 0)
-							tags = new[] { "NO TAG" };
+							dec.tags = tags = new[] { "NO TAG" };
 						foreach (string tag in tags)
 						{
 							if (string.IsNullOrEmpty(tag))
