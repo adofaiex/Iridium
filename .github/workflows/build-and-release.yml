@@ -966,7 +966,7 @@ jobs:
       shell: bash
       run: |
         for gv in v2 v3; do
-          cp native/* "stage/${gv}/"
+          find native -maxdepth 1 -type f -exec cp {} "stage/${gv}/" \;
           ver=$(node scripts/get-version.js "${gv}" "${gv}" | grep '^VERSION_TAG=' | cut -d= -f2)
           (cd "stage/${gv}" && zip -r "../../Iridium_${ver}.zip" .)
           echo "${gv}_zip=Iridium_${ver}.zip" >> "$GITHUB_OUTPUT"
