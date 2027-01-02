@@ -1611,6 +1611,16 @@ namespace Iridium.Patches.Optimizer
 			_animatedFloors = animatedFloors;
 			_floorDeferredDirty = deferredDirty;
 			_animatedFloorList.Clear();
+			if (ADOBase.isLevelEditor && Main.Settings.optimizer.optimizeEditorPlayTransition)
+			{
+				int trackAnimatedCount = EditorPlayTransitionPatch.TrackAnimatedFloorCount;
+				for (int i = 0; i < trackAnimatedCount; i++)
+				{
+					int idx = EditorPlayTransitionPatch.GetTrackAnimatedFloorIndex(i);
+					if ((uint)idx < (uint)floorCount)
+						animatedFloors[idx] = true;
+				}
+			}
 			for (int i = 0; i < floorCount; i++)
 				if (animatedFloors[i]) _animatedFloorList.Add(i);
 

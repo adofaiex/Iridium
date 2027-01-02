@@ -149,6 +149,7 @@ namespace Iridium.Patches.Optimizer
 		private static readonly List<CompiledTrackTimeline.RawAppearInput> _pendingTrackAppears = new();
 		private static readonly List<CompiledTrackTimeline.RawDisappearInput> _pendingTrackDisappears = new();
 		private static readonly HashSet<int> _excludedTrackFloors = new();
+		private static readonly HashSet<int> _excludedAppearFloors = new();
 		private static bool _trackTimelineBuilt;
 
 		private static readonly List<scrVisualDecoration> _emptyDecorations = new();
@@ -292,6 +293,9 @@ namespace Iridium.Patches.Optimizer
 
 		private static bool FastExitResetActive => _inFastExitPlay && _fastExitResetUsed;
 
+		internal static int TrackAnimatedFloorCount => _trackTimeline.AnimatedFloorCount;
+		internal static int GetTrackAnimatedFloorIndex(int index) => _trackTimeline.GetAnimatedFloorIndex(index);
+
 		private static bool UseTrackTimeline =>
 			IsActive && Main.Settings.optimizer.enableTrackAnimationTimeline;
 
@@ -322,6 +326,7 @@ namespace Iridium.Patches.Optimizer
 			_pendingTrackAppears.Clear();
 			_pendingTrackDisappears.Clear();
 			_excludedTrackFloors.Clear();
+			_excludedAppearFloors.Clear();
 			_trackTimelineBuilt = false;
 		}
 
@@ -534,7 +539,25 @@ namespace Iridium.Patches.Optimizer
 			if (et != LevelEventType.MoveDecorations && et != LevelEventType.MoveTrack)
 				return false;
 			if (condMap != null && condMap.ContainsKey(floorID))
-				return false;
+			{
+				// Only events whose tag actually matches one of this floor's conditional
+				// tags are conditional; untagged/other events can still be virtualized.
+				bool condTagMatched = false;
+				if (evnt.data != null && evnt.data.TryGetValue("eventTag", out var evTagObj) && evTagObj is string evTag && !string.IsNullOrEmpty(evTag))
+				{
+					string[] condTags = condMap[floorID];
+					for (int c = 0; c < condTags.Length; c++)
+					{
+						if (!condTags[c].IsNoneConditionalTag() && evTag == condTags[c])
+						{
+							condTagMatched = true;
+							break;
+						}
+					}
+				}
+				if (condTagMatched)
+					return false;
+			}
 			if (inputEventFloors != null && inputEventFloors.Contains(floorID))
 				return false;
 			bool loadingDecorations = LoadingOptimizationPatches.DecorationLoad.Current is { } load
@@ -744,6 +767,7 @@ namespace Iridium.Patches.Optimizer
 			_pendingTrackAppears.Clear();
 			_pendingTrackDisappears.Clear();
 			_excludedTrackFloors.Clear();
+			_excludedAppearFloors.Clear();
 			_trackTimelineBuilt = false;
 		}
 
@@ -763,8 +787,6 @@ namespace Iridium.Patches.Optimizer
 				int hi = Math.Min(floors.Count - 1, end);
 				for (int i = lo; i <= hi; i += step)
 				{
-					if (_excludedTrackFloors.Contains(i))
-						return false;
 					var fl = floors[i];
 					if (fl != null && fl.freeroamArea != null)
 						return false;
@@ -828,6 +850,7 @@ namespace Iridium.Patches.Optimizer
 			_pendingTrackAppears.Clear();
 			_pendingTrackDisappears.Clear();
 			_excludedTrackFloors.Clear();
+			_excludedAppearFloors.Clear();
 			_trackTimelineBuilt = false;
 
 			Dictionary<int, Dictionary<string, RepeatInfo>>? repeatMap = null;
@@ -1511,6 +1534,7 @@ namespace Iridium.Patches.Optimizer
 				_pendingTrackAppears.Clear();
 				_pendingTrackDisappears.Clear();
 				_excludedTrackFloors.Clear();
+			_excludedAppearFloors.Clear();
 				_trackTimelineBuilt = false;
 				_virtualHasHitboxDecos = scrDecorationManager.instance != null
 					&& scrDecorationManager.instance.hitboxEventTagDecorations != null
@@ -1731,7 +1755,7 @@ namespace Iridium.Patches.Optimizer
 											app.animType = ct.animationType;
 											app.SetStartTime(bpm);
 											floor.plusEffects.Add(app);
-											_excludedTrackFloors.Add(floor.seqID);
+											_excludedAppearFloors.Add(floor.seqID);
 										}
 										else
 										{
@@ -1911,7 +1935,8 @@ namespace Iridium.Patches.Optimizer
 						_pendingTrackDisappears,
 						_excludedTrackFloors,
 						ADOBase.controller.tileSize,
-						allowMaxVfx);
+						allowMaxVfx,
+						_excludedAppearFloors);
 					_trackTimelineBuilt = true;
 				}
 				else if (!_trackTimelineBuilt)
@@ -3166,3 +3191,4 @@ namespace Iridium.Patches.Optimizer
 		#endregion
 	}
 }
+

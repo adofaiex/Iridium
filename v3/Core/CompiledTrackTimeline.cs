@@ -160,6 +160,7 @@ namespace Iridium.Core
 		public bool HasData => _animatedFloors.Length > 0 || _discreteSorts.Length > 0;
 		public int SegmentCount => _timeSorted.Length;
 		public int AnimatedFloorCount => _animatedFloors.Length;
+		public int GetAnimatedFloorIndex(int index) => _animatedFloors[index];
 
 		public void Clear()
 		{
@@ -224,7 +225,8 @@ namespace Iridium.Core
 			List<RawDisappearInput> disappears,
 			HashSet<int>? excludedFloors,
 			float tileSize,
-			bool allowMaxVfx)
+			bool allowMaxVfx,
+			HashSet<int>? excludedAppearFloors = null)
 		{
 			Clear();
 			int floorCount = floors.Count;
@@ -262,7 +264,7 @@ namespace Iridium.Core
 				var app = appears[i];
 				int idx = app.SeqID;
 				if (idx < 0 || idx >= floorCount) continue;
-				if (excludedFloors != null && excludedFloors.Contains(idx)) continue;
+				if (excludedAppearFloors != null && excludedAppearFloors.Contains(idx)) continue;
 				var fl = floors[idx];
 				if (fl == null) continue;
 				var anim = app.AnimType;
@@ -448,7 +450,10 @@ namespace Iridium.Core
 					int hi = Math.Min(floorCount - 1, end);
 					for (int i = lo; i <= hi; i += step)
 					{
-						if (excludedFloors != null && excludedFloors.Contains(i)) continue;
+						// NOTE: Do not filter by excludedFloors here. Moves are added to this timeline
+						// only after they pass CanCompileMoveTrack, and floors excluded by later events
+						// (conditional/vanilla fallbacks) must not retroactively drop earlier compiled
+						// moves for those floors.
 						var fl = floors[i];
 						if (fl == null) continue;
 
@@ -480,7 +485,7 @@ namespace Iridium.Core
 					var app = appears[ue.SourceIndex];
 					int idx = app.SeqID;
 					if (idx < 0 || idx >= floorCount) continue;
-					if (excludedFloors != null && excludedFloors.Contains(idx)) continue;
+					if (excludedAppearFloors != null && excludedAppearFloors.Contains(idx)) continue;
 					var fl = floors[idx];
 					if (fl == null) continue;
 
@@ -526,7 +531,7 @@ namespace Iridium.Core
 					var dis = disappears[ue.SourceIndex];
 					int idx = dis.SeqID;
 					if (idx < 0 || idx >= floorCount) continue;
-					if (excludedFloors != null && excludedFloors.Contains(idx)) continue;
+					if (excludedAppearFloors != null && excludedAppearFloors.Contains(idx)) continue;
 					var fl = floors[idx];
 					if (fl == null || fl.nextfloor == null) continue;
 

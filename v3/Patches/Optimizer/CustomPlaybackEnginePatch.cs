@@ -186,6 +186,19 @@ namespace Iridium.Patches.Optimizer
 			return arr.Length == 0 ? new[] { "NO TAG" } : arr;
 		}
 
+		private static Color ParseColorData(LevelEvent? ev, string key, Color fallback)
+		{
+			if (ev == null) return fallback;
+			try
+			{
+				return ev.GetColor(key);
+			}
+			catch
+			{
+				return fallback;
+			}
+		}
+
 		private static void PreScanEventsForVanillaTags(scnGame? game)
 		{
 			_vanillaRequiredTags.Clear();
@@ -369,7 +382,7 @@ namespace Iridium.Patches.Optimizer
 					texScaleMult = new Vector2(origSize.x / tw, origSize.y / th);
 			}
 
-			Color color = ev.GetColor("color");
+			Color color = ParseColorData(ev, "color", Color.white);
 			float opacity = (ev.TryGet<float>("opacity", out var opVal) ? opVal : 100f) / 100f;
 
 			Vector2 decorRatio = Vector2.one;
@@ -924,7 +937,7 @@ namespace Iridium.Patches.Optimizer
 						bool visible = true;
 						if (dec.sourceLevelEvent != null)
 						{
-							c = dec.sourceLevelEvent.GetColor("color");
+							c = ParseColorData(dec.sourceLevelEvent, "color", Color.white);
 							if (dec.sourceLevelEvent.TryGet<int>("depth", out var dVal))
 								depth = dVal;
 							visible = dec.sourceLevelEvent.visible;
@@ -1695,6 +1708,16 @@ namespace Iridium.Patches.Optimizer
 				_animatedFloors = animatedFloors;
 				_floorDeferredDirty = deferredDirty;
 				_animatedFloorList.Clear();
+				if (ADOBase.isLevelEditor && Main.Settings.optimizer.optimizeEditorPlayTransition)
+				{
+					int trackAnimatedCount = EditorPlayTransitionPatch.TrackAnimatedFloorCount;
+					for (int i = 0; i < trackAnimatedCount; i++)
+					{
+						int idx = EditorPlayTransitionPatch.GetTrackAnimatedFloorIndex(i);
+						if ((uint)idx < (uint)floorCount)
+							animatedFloors[idx] = true;
+					}
+				}
 				for (int i = 0; i < floorCount; i++)
 					if (animatedFloors[i]) _animatedFloorList.Add(i);
 
@@ -2275,6 +2298,34 @@ namespace Iridium.Patches.Optimizer
 			}
 		}
 
+		private static void ClearFloorAndCompileState()
+		{
+			RestoreAllFloorRenderers();
+			_handoffSegments = Array.Empty<TimelineSegment>();
+			_compiledFloorEffects.Clear();
+			_compiledDecoEffects.Clear();
+			_decoSoA = null;
+			_floorSoA = null;
+			_virtualFloors = null;
+			_animatedFloors = null;
+			_floorRendererVisible = null;
+			_floorRendererMask = null;
+			_floorDeferredDirty = null;
+			_floorVisibleList.Clear();
+			_floorVisibleScratch.Clear();
+			_animatedFloorList.Clear();
+			_pinnedFloorList.Clear();
+			_pinnedFloorSet.Clear();
+			_floorSpatialGrid.ReleaseQueryBuffer();
+			_floorCullingActive = false;
+			_hasCompiled = false;
+			_lastTickFrame = -1;
+			_driverLogged = false;
+			_compilePending = false;
+			_tickTimeLowerBound = double.NegativeInfinity;
+			_floors = null;
+		}
+
 		[IriPatch(Path = "optimizer/customPlayback", Pre = typeof(OptimizerSettings), Condition = "enableOptimizer,enableCustomPlaybackEngine", HoldDuringPlaybackSession = true)]
 		[HarmonyPatch(typeof(scnGame), nameof(scnGame.ResetScene))]
 		public static class ResetPlaybackPatch
@@ -2285,20 +2336,13 @@ namespace Iridium.Patches.Optimizer
 				if (!PlaybackSessionManager.IsSessionEngineActive)
 					return;
 
-				RestoreAllFloorRenderers();
+				ClearFloorAndCompileState();
 				if (_virtualDecoStore.Count > 0)
 				{
 					_virtualDecoStore.ResetToInitial(preserveHydrated: true);
 					VirtualDecoRenderer.MarkStructuralDirty();
 				}
 
-				// Never replay the previous run into the freshly reset scene. PrepVfx
-				// installs the next run, including checkpoint and fast editor restarts.
-				_hasCompiled = false;
-				_handoffSegments = Array.Empty<TimelineSegment>();
-				_floorDeferredDirty = null;
-				_compilePending = false;
-				_tickTimeLowerBound = double.NegativeInfinity;
 				PlaybackSessionManager.Reset();
 			}
 		}
@@ -2310,34 +2354,11 @@ namespace Iridium.Patches.Optimizer
 			[HarmonyPrefix]
 			public static void Prefix()
 			{
-				RestoreAllFloorRenderers();
-				_handoffSegments = Array.Empty<TimelineSegment>();
-				_compiledFloorEffects.Clear();
-				_compiledDecoEffects.Clear();
+				ClearFloorAndCompileState();
 				_vanillaRequiredTags.Clear();
 				_decoPool.Clear();
 				ClearVirtualState();
-				_decoSoA = null;
-				_floorSoA = null;
-				_virtualFloors = null;
-				_animatedFloors = null;
-				_floorRendererVisible = null;
-				_floorRendererMask = null;
-				_floorDeferredDirty = null;
-				_floorVisibleList.Clear();
-				_floorVisibleScratch.Clear();
-				_animatedFloorList.Clear();
-				_pinnedFloorList.Clear();
-				_pinnedFloorSet.Clear();
-				_floorSpatialGrid.ReleaseQueryBuffer();
-				_floorCullingActive = false;
-				_hasCompiled = false;
 				_preScanArmed = false;
-				_lastTickFrame = -1;
-				_driverLogged = false;
-				_compilePending = false;
-				_tickTimeLowerBound = double.NegativeInfinity;
-				_floors = null;
 				PlaybackSessionManager.EndSession();
 				ReleaseHeldPatchesIfDisabled();
 			}
